@@ -249,7 +249,54 @@ class UEFI(hal_base.HALBase):
 
     EfiTable = Tuple[bool, int, Optional[EFI_TABLE_HEADER], Optional['EFI_SYSTEM_TABLE'], bytes]
 
+    @staticmethod
+    def _is_valid_EFI_table_header(table_header: EFI_TABLE_HEADER) -> bool:
+        # Accept any revision with EFI major version 1 or 2 (covers old EFI 1.02 through future UEFI specs)
+        rev_major = table_header.Revision >> 16
+        rev_minor = table_header.Revision & 0xFFFF
+        return (table_header.Reserved == 0 and
+                table_header.CRC32 != 0 and
+                rev_major in (1, 2) and rev_minor <= 999 and
+                table_header.HeaderSize <= MAX_EFI_TABLE_SIZE)
+
+    def _read_EFI_Table_at(self, table_pa: int, table_sig: str) -> Optional[EfiTable]:
+        """Decode an EFI table at a known address, or None if it is not there."""
+        if not table_pa:
+            return None
+        table_size = struct.calcsize(EFI_TABLES[table_sig]['fmt'])
+        try:
+            table_buf = self.cs.hals.memory.read_physical_mem(table_pa, EFI_TABLE_HEADER_SIZE + table_size)
+        except (OsHelperError, OSError) as err:
+            logger().log_hal(f'[uefi] Unable to read EFI table at 0x{table_pa:016X}. Error: {err}')
+            return None
+        if len(table_buf) < EFI_TABLE_HEADER_SIZE + table_size:
+            logger().log_hal(f'[uefi] Short read of EFI table at 0x{table_pa:016X}')
+            return None
+
+        table_header = EFI_TABLE_HEADER(*struct.unpack_from(EFI_TABLE_HEADER_FMT, table_buf))
+        if bytestostring(table_header.Signature) != table_sig:
+            logger().log_hal(f"[uefi] No '{table_sig}' signature at 0x{table_pa:016X}")
+            return None
+        if not self._is_valid_EFI_table_header(table_header):
+            logger().log_hal(f"[uefi] Found '{table_sig}' at 0x{table_pa:016X} but the header is invalid")
+            logger().log_hal(str(table_header))
+            return None
+
+        table = EFI_TABLES[table_sig]['struct'](*struct.unpack_from(EFI_TABLES[table_sig]['fmt'], table_buf[EFI_TABLE_HEADER_SIZE:]))
+        logger().log_hal(f"[uefi] Found EFI table at 0x{table_pa:016X} with signature '{table_sig}'")
+        logger().log_hal(str(table_header))
+        logger().log_hal(str(table))
+        return (True, table_pa, table_header, table, table_buf)
+
     def find_EFI_Table(self, table_sig: str) -> EfiTable:
+        # Prefer the firmware-reported System Table address over scanning memory
+        # a megabyte at a time. The scan can touch pages that newer firmware
+        # leaves unmapped, which is a fatal page fault in the UEFI shell.
+        if table_sig == EFI_SYSTEM_TABLE_SIGNATURE:
+            est = self._read_EFI_Table_at(self.helper.get_EFI_System_Table_address(), table_sig)
+            if est is not None:
+                return est
+
         (smram_base, _, _) = self.cs.hals.cpu.get_SMRAM()
         CHUNK_SZ = 1024 * 1024  # 1MB
         logger().log_hal(f"[uefi] Searching memory for EFI table with signature '{table_sig}'...")
@@ -274,7 +321,7 @@ class UEFI(hal_base.HALBase):
             logger().log_hal(f'[uefi] Reading 0x{pa:016X}...')
             try:
                 membuf = self.cs.hals.memory.read_physical_mem(pa, CHUNK_SZ)
-            except OsHelperError as err:
+            except (OsHelperError, OSError) as err:
                 logger().log_hal(f'[uefi] Unable to read memory at pa: {pa:016X} Error: {err}')
                 pa -= CHUNK_SZ
                 continue
@@ -287,15 +334,7 @@ class UEFI(hal_base.HALBase):
                 else:
                     hdr = self.cs.hals.memory.read_physical_mem(table_pa, EFI_TABLE_HEADER_SIZE)
                 table_header = EFI_TABLE_HEADER(*struct.unpack_from(EFI_TABLE_HEADER_FMT, hdr))
-                # do some sanity checks on the header
-                is_reserved = table_header.Reserved != 0
-                is_bad_crc = table_header.CRC32 == 0
-                # Accept any revision with EFI major version 1 or 2 (covers old EFI 1.02 through future UEFI specs)
-                _rev_major = table_header.Revision >> 16
-                _rev_minor = table_header.Revision & 0xFFFF
-                is_not_table_rev = not (_rev_major in (1, 2) and _rev_minor <= 999)
-                is_not_correct_size = table_header.HeaderSize > MAX_EFI_TABLE_SIZE
-                if is_reserved or is_bad_crc or is_not_table_rev or is_not_correct_size:
+                if not self._is_valid_EFI_table_header(table_header):
                     logger().log_hal(f"[uefi] Found '{table_sig}' at 0x{table_pa:016X} but doesn't look like an actual table. Keep searching...")
                     logger().log_hal(str(table_header))
                 else:
