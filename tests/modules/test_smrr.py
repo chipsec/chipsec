@@ -152,6 +152,17 @@ class TestSmrr(unittest.TestCase):
 
         self.assertEqual(result, ModuleResult.FAILED)
 
+    def test_smrr_skips_memory_access_when_base_not_programmed(self):
+        base_reg = FakeReg({'PHYSBASE': 0x0, 'TYPE': 0x0}, value=0x00000000)
+        mask_reg = FakeReg({'PHYSMASK': 0x0, 'VALID': 0}, value=0x00000000)
+        module_self = _build_test_context(base_reg, mask_reg)
+
+        result = smrr.check_SMRR(module_self, True)
+
+        module_self.cs.hals.memory.read_physical_mem_dword.assert_not_called()
+        module_self.cs.hals.memory.write_physical_mem_dword.assert_not_called()
+        self.assertEqual(result, ModuleResult.FAILED)
+
     def test_smrr_fails_when_cpus_do_not_match(self):
         base_regs = [
             FakeReg({'PHYSBASE': 0x88400000, 'TYPE': 0x6}, value=0x88400006),

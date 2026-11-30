@@ -23,6 +23,7 @@ import unittest
 from unittest.mock import MagicMock, call, patch
 from chipsec.hal.common.smbus import SMBus, SMBUS_POLL_COUNT, SMBusMMIO
 from chipsec.library.exceptions import IOBARNotFoundError
+from chipsec.library.register import NullRegister
 
 class TestSMBUS(unittest.TestCase):
     def test_get_SMBus_Base_Address_valid_base(self):
@@ -72,6 +73,17 @@ class TestSMBUS(unittest.TestCase):
         smbus_hal = SMBus(mock_cs)
         mock_cs.device.get_bus.return_value = None
         self.assertFalse(smbus_hal.is_SMBus_supported())
+
+    def test_is_host_interface_available_with_hst_sts_instance(self):
+        mock_cs = MagicMock()
+        smbus_hal = SMBus(mock_cs)
+        self.assertTrue(smbus_hal.is_host_interface_available())
+
+    def test_is_host_interface_available_without_hst_sts_instance(self):
+        mock_cs = MagicMock()
+        mock_cs.register.get_instance_by_name.side_effect = NullRegister
+        smbus_hal = SMBus(mock_cs)
+        self.assertFalse(smbus_hal.is_host_interface_available())
 
     def test_is_SMBus_host_controller_enabled_valid(self):
         hst_en = 1
