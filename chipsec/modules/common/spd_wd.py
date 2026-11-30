@@ -34,6 +34,8 @@ The module returns the following results:
 
     INFORMATION: HCFG.SPD_WD is not set, but no SPDs were detected
 
+    WARNING: HCFG.SPD_WD is not set, and SPDs cannot be detected because the SMBus host interface is not available
+
 Hardware registers used:
 
     HCFG
@@ -90,7 +92,12 @@ class spd_wd(BaseModule):
             self.logger.log_passed('SPD Write Disable is set')
             self.res = ModuleResult.PASSED
         else:
-            if _spd.detect():
+            if not _spd.smbus.is_host_interface_available():
+                self.logger.log_warning('SPD Write Disable is not set, and SPDs cannot be detected: '
+                                        'the SMBus host interface is not available')
+                self.result.setStatusBit(self.result.status.VERIFY)
+                self.res = ModuleResult.WARNING
+            elif _spd.detect():
                 self.logger.log_failed('SPD Write Disable is not set and SPDs were detected')
                 self.result.setStatusBit(self.result.status.POTENTIALLY_VULNERABLE)
                 self.res = ModuleResult.FAILED

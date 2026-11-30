@@ -15,9 +15,10 @@
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 from chipsec.library.register import ObjList
+from chipsec.library.returncode import ModuleResult
 from chipsec.modules.common.spd_wd import spd_wd
 
 
@@ -66,6 +67,40 @@ class TestSpdWd(unittest.TestCase):
 
         self.assertTrue(spd_wd.is_supported(self.module))
         self.assertEqual(self.module.hcfg, [hcfg_with_spd_wd])
+
+    def _setup_check(self, spd_wd_set: bool, host_interface_available: bool = True, spds=None) -> Mock:
+        hcfg_list = MagicMock()
+        hcfg_list.__getitem__.return_value.get_field_mask.return_value = 0x10
+        hcfg_list.is_all_value.return_value = spd_wd_set
+        self.module.cs.register.get_list_by_name.return_value = hcfg_list
+        self.module.result.getReturnCode.side_effect = lambda value, print_output=True: value
+        spd = self.module.cs.hals.spd
+        spd.smbus.is_host_interface_available.return_value = host_interface_available
+        spd.detect.return_value = spds if spds is not None else []
+        return spd
+
+    def test_check_spd_wd_passes_when_set(self) -> None:
+        spd = self._setup_check(spd_wd_set=True)
+
+        self.assertEqual(spd_wd.check_spd_wd(self.module), ModuleResult.PASSED)
+        spd.detect.assert_not_called()
+
+    def test_check_spd_wd_fails_when_not_set_and_spds_detected(self) -> None:
+        self._setup_check(spd_wd_set=False, spds=[0xA0])
+
+        self.assertEqual(spd_wd.check_spd_wd(self.module), ModuleResult.FAILED)
+
+    def test_check_spd_wd_information_when_not_set_and_no_spds(self) -> None:
+        self._setup_check(spd_wd_set=False, spds=[])
+
+        self.assertEqual(spd_wd.check_spd_wd(self.module), ModuleResult.INFORMATION)
+
+    def test_check_spd_wd_warns_without_smbus_host_interface(self) -> None:
+        spd = self._setup_check(spd_wd_set=False, host_interface_available=False)
+
+        self.assertEqual(spd_wd.check_spd_wd(self.module), ModuleResult.WARNING)
+        spd.detect.assert_not_called()
+        self.module.result.setStatusBit.assert_called_once_with(self.module.result.status.VERIFY)
 
 
 if __name__ == '__main__':

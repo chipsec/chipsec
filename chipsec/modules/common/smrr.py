@@ -138,24 +138,28 @@ class smrr(BaseModule):
             smrr_ok = False
             self.logger.log_bad("SMRR range base/mask do not match on all logical CPUs")
 
-        self.logger.log(f'[*] Trying to read memory at SMRR base 0x{smrrbase:08X}...')
-
-        ok = 0xFFFFFFFF == self.cs.hals.memory.read_physical_mem_dword(smrrbase)
-        smrr_ok = smrr_ok and ok
-        if ok:
-            self.logger.log_passed('SMRR reads are blocked in non-SMM mode')
+        if 0 == smrrbase:
+            # Nothing is protected at an unprogrammed base; accessing physical address 0 tests nothing.
+            self.logger.log('[*] Skipping SMRR access test: SMRR range base is not programmed')
         else:
-            self.logger.log_failed('SMRR reads are not blocked in non-SMM mode')
+            self.logger.log(f'[*] Trying to read memory at SMRR base 0x{smrrbase:08X}...')
 
-        if (do_modify):
-            self.logger.log(f'[*] Trying to modify memory at SMRR base 0x{smrrbase:08X}...')
-            self.cs.hals.memory.write_physical_mem_dword(smrrbase, 0x90909090)
-            ok = 0x90909090 != self.cs.hals.memory.read_physical_mem_dword(smrrbase)
+            ok = 0xFFFFFFFF == self.cs.hals.memory.read_physical_mem_dword(smrrbase)
             smrr_ok = smrr_ok and ok
             if ok:
-                self.logger.log_good('SMRR writes are blocked in non-SMM mode')
+                self.logger.log_passed('SMRR reads are blocked in non-SMM mode')
             else:
-                self.logger.log_bad('SMRR writes are not blocked in non-SMM mode')
+                self.logger.log_failed('SMRR reads are not blocked in non-SMM mode')
+
+            if (do_modify):
+                self.logger.log(f'[*] Trying to modify memory at SMRR base 0x{smrrbase:08X}...')
+                self.cs.hals.memory.write_physical_mem_dword(smrrbase, 0x90909090)
+                ok = 0x90909090 != self.cs.hals.memory.read_physical_mem_dword(smrrbase)
+                smrr_ok = smrr_ok and ok
+                if ok:
+                    self.logger.log_good('SMRR writes are blocked in non-SMM mode')
+                else:
+                    self.logger.log_bad('SMRR writes are not blocked in non-SMM mode')
 
         self.logger.log('')
         if not smrr_ok:

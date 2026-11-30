@@ -90,6 +90,10 @@ class SMBus(hal_base.HALBase):
     def get_common_registers(self):
         self.smb_cmd = self.cs.register.get_instance_by_name('8086.SMBUS.CMD', self.instance)
 
+    def is_host_interface_available(self) -> bool:
+        """True if the host I/O registers (e.g. HST_STS) exist for this controller, so transactions can be issued."""
+        return bool(self.smb_reg_status)
+
     def enable(self):
         self.logger.log_hal("[SMBUS] Enabling SMBus...")
         if not self.is_SMBus_host_controller_enabled():
