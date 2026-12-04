@@ -339,24 +339,28 @@ class SPI(hal_base.HALBase):
         self.logger.log("------------------------------------------------------------")
         self.frap.read()
         self.logger.log_hal(self.frap)
-        brra = self.frap.get_field('BRRA')
-        brwa = self.frap.get_field('BRWA')
-        bmrag = self.frap.get_field('BMRAG')
-        bmwag = self.frap.get_field('BMWAG')
         self.logger.log('')
-        self.logger.log(f'BIOS Region Write Access Grant ({bmwag:02X}):')
         regions = self.get_SPI_regions()
-        for region_id in regions:
-            self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != bmwag & (1 << region_id):1d}')
-        self.logger.log(f'BIOS Region Read Access Grant ({bmrag:02X}):')
-        for region_id in regions:
-            self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != bmrag & (1 << region_id):1d}')
-        self.logger.log(f'BIOS Region Write Access ({brwa:02X}):')
-        for region_id in regions:
-            self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != brwa & (1 << region_id):1d}')
-        self.logger.log(f'BIOS Region Read Access ({brra:02X}):')
-        for region_id in regions:
-            self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != brra & (1 << region_id):1d}')
+        if self.frap.has_field('BMWAG'):
+            bmwag = self.frap.get_field('BMWAG')
+            self.logger.log(f'BIOS Region Write Access Grant ({bmwag:02X}):')
+            for region_id in regions:
+                self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != bmwag & (1 << region_id):1d}')
+        if self.frap.has_field('BMRAG'):
+            bmrag = self.frap.get_field('BMRAG')
+            self.logger.log(f'BIOS Region Read Access Grant ({bmrag:02X}):')
+            for region_id in regions:
+                self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != bmrag & (1 << region_id):1d}')
+        if self.frap.has_field('BRWA'):
+            brwa = self.frap.get_field('BRWA')
+            self.logger.log(f'BIOS Region Write Access ({brwa:02X}):')
+            for region_id in regions:
+                self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != brwa & (1 << region_id):1d}')
+        if self.frap.has_field('BRRA'):
+            brra = self.frap.get_field('BRRA')
+            self.logger.log(f'BIOS Region Read Access ({brra:02X}):')
+            for region_id in regions:
+                self.logger.log(f'  {SPI_REGION[region_id]:12}: {0 != brra & (1 << region_id):1d}')
 
     def display_SPI_Protected_Ranges(self) -> None:
         self.logger.log("SPI Protected Ranges")
