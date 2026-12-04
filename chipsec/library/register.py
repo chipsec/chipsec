@@ -187,7 +187,7 @@ class Register:
             List of register objects matching the name
         """
         reglist = self.cs.Cfg.get_reglist(reg_name).filter_enabled()
-        logger().log_verbose(f" Got reg list: {', '.join([reg.name for reg in reglist])}")
+        logger().log_verbose(f" Got reg list for {reg_name}: {', '.join([reg.name for reg in reglist])}")
         return reglist
 
     def _get_matching_registers(self, current_obj: 'Recursable', reg_name: str) -> 'ObjList':
