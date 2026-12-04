@@ -133,6 +133,8 @@
 
   <controls>
     <control name="Ia32FeatureControlLock" register="IA32_FEATURE_CONTROL" field="LOCK"               desc="Lock IA32 Feature Control"/>
+    <control name="SmmFeatureControlLock"  register="SMM_FEATURE_CONTROL"  field="LOCK"               desc="Lock SMM Feature Control"/>
+    <control name="SmmCodeChkEn"           register="SMM_FEATURE_CONTROL"  field="SMM_CODE_CHK_EN"    desc="SMM Code Access Check Enable"/>
   </controls>
 
 </configuration>

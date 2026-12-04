@@ -34,15 +34,16 @@ Usage:
 Examples:
     >>> chipsec_main.py -m common.smm_code_chk
 
-Registers used:
-    - SMM_FEATURE_CONTROL.LOCK
-    - SMM_FEATURE_CONTROL.SMM_CODE_CHK_EN
+Controls used:
+    - SmmCodeChkEn (SMM_FEATURE_CONTROL.SMM_CODE_CHK_EN)
+    - SmmFeatureControlLock (SMM_FEATURE_CONTROL.LOCK)
 
 .. note::
-    - SMM_FEATURE_CONTROL may not be defined or readable on all platforms.
+    - The backing register may be the SMM_FEATURE_CONTROL MSR or an uncore CSR depending on the platform.
+    - These controls may not be defined or readable on all platforms.
 
 """
-from chipsec.library.exceptions import HWAccessViolationError
+from chipsec.library.exceptions import ControlError
 from chipsec.module_common import BaseModule, BIOS, SMM
 from chipsec.library.returncode import ModuleResult
 from typing import List
@@ -55,34 +56,36 @@ class smm_code_chk(BaseModule):
 
     def __init__(self):
         BaseModule.__init__(self)
-        self.cs.set_scope({
-            "SMM_FEATURE_CONTROL": "8086.MSR",
-        })
 
     def is_supported(self) -> bool:
-        if not self.cs.register.is_defined('SMM_FEATURE_CONTROL'):
-            # The SMM_FEATURE_CONTROL register is available starting from:
+        if not self.cs.control.is_defined('SmmCodeChkEn') or not self.cs.control.is_defined('SmmFeatureControlLock'):
+            # SMM_FEATURE_CONTROL is available starting from:
             # * 4th Generation Intel® Core™ Processors (Haswell microarchitecture)
             # * Atom Processors Based on the Goldmont Microarchitecture
-            self.logger.log_important('Register SMM_FEATURE_CONTROL not defined for platform.  Skipping module.')
+            self.logger.log_important('SmmCodeChkEn/SmmFeatureControlLock controls not defined for platform.  Skipping module.')
             return False
 
-        # The Intel SDM states that SMM_FEATURE_CONTROL can only be accessed while the CPU executes in SMM.
+        # The Intel SDM states that the SMM_FEATURE_CONTROL MSR can only be accessed while the CPU executes in SMM.
         # However, in reality many users report that there is no problem reading this register from outside of SMM.
-        # Just to be on the safe side of things, we'll verify we can read this register successfully before moving on.
-        self.smm_fc_reg = self.cs.register.get_list_by_name('SMM_FEATURE_CONTROL')
+        # Just to be on the safe side of things, we'll verify we can read the controls successfully before moving on.
+        self.code_chk_en = self.cs.control.get_list_by_name('SmmCodeChkEn')
+        self.smm_fc_lock = self.cs.control.get_list_by_name('SmmFeatureControlLock')
+        if not self.code_chk_en or not self.smm_fc_lock:
+            self.logger.log_important('No enabled instances of SmmCodeChkEn/SmmFeatureControlLock.  Skipping module.')
+            return False
         try:
-            self.smm_fc_reg.read()
-        except HWAccessViolationError:
+            self.code_chk_en.read()
+            self.smm_fc_lock.read()
+        except ControlError:
             self.logger.log_important('SMM_FEATURE_CONTROL is unreadable.  Skipping module.')
             return False
-        else:
-            return True
+        return True
 
     def _check_SMM_Code_Chk_En(self) -> int:
-        self.smm_fc_reg.print()
-        enabled = self.smm_fc_reg.is_all_field_value(1, 'SMM_CODE_CHK_EN')
-        locked = self.smm_fc_reg.is_all_field_value(1, 'LOCK')
+        self.code_chk_en.print()
+        self.smm_fc_lock.print()
+        enabled = self.code_chk_en.is_all_value(1)
+        locked = self.smm_fc_lock.is_all_value(1)
 
         if enabled:
             if locked:
