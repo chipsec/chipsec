@@ -267,6 +267,10 @@ class MMIO(hal_base.HALBase):
                 limit_align = bar.limit_align
                 limit <<= limit_align
 
+        if bar.fixed_address and (base == reg_mask or base == 0):
+            base = bar.fixed_address
+            self.logger.log_hal('[mmio] Using fixed address for {}: 0x{:016X}'.format(bar_name, base))
+
         if base == 0 or base == reg_mask:
             try:
                 acpi_addr = self.cs.hals.acpi.get_bar_base_address(bar_name)
@@ -276,9 +280,6 @@ class MMIO(hal_base.HALBase):
             except Exception as e:
                 self.logger.log_hal(f'[mmio] Failed to read {bar_name} from ACPI: {e}')
 
-        if bar.fixed_address and (base == reg_mask or base == 0):
-            base = bar.fixed_address
-            self.logger.log_hal('[mmio] Using fixed address for {}: 0x{:016X}'.format(bar_name, base))
         if bar.offset:
             base += bar.offset
         if bar.size:
