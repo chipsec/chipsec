@@ -1,0 +1,91 @@
+# CHIPSEC: Platform Security Assessment Framework
+# Copyright (c) 2026, 3mdeb
+#
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation; Version 2.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+"""Run common.pltrst_gpio_lock end to end against emulated platforms.
+
+The platform and PCH are detected from the emulated PCI IDs, so these tests
+cover the platform XML mapping (sideband port, register offsets and SBREG_BAR)
+in addition to the module logic.
+"""
+
+import unittest
+from typing import Dict, List
+from unittest.mock import patch
+
+import chipsec_main
+from chipsec import chipset
+from chipsec.module import Module
+from chipsec.testcase import ExitCode
+from tests.software import mock_helper
+
+# SBREG_BAR (0xFD000000) + (port 0x6E << 16) + PADCFGLOCK/PADCFGLOCKTX offset
+ADL_P_PADCFGLOCK_GPP_B = 0xFD6E0080
+ADL_P_PADCFGLOCKTX_GPP_B = 0xFD6E0084
+GPP_B13 = 1 << 13
+
+
+class AdlPHelper(mock_helper.TestHelper):
+    """ADL-P/H host bridge (0x4621) with an ADL-P 600 Series PCH (0x5182)."""
+
+    def __init__(self, mmio: Dict[int, int]) -> None:
+        super().__init__()
+        self.mmio = mmio
+        self.mmio_reads: List[int] = []
+
+    def read_mmio_reg(self, phys_address: int, size: int) -> int:
+        self.mmio_reads.append(phys_address)
+        return self.mmio.get(phys_address, 0xFFFFFFFF)
+
+
+class TestPltrstGpioLockAdlP(unittest.TestCase):
+    def setUp(self) -> None:
+        chipset._chipset = None
+        patcher = patch.object(Module, 'update_module_ids_file')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        chipset._chipset = None
+
+    def _run(self, padcfglock: int, padcfglocktx: int) -> int:
+        args = ['-m', 'common.pltrst_gpio_lock']
+        csm = chipsec_main.ChipsecMain(chipsec_main.parse_args(args), args)
+        self.helper = AdlPHelper({ADL_P_PADCFGLOCK_GPP_B: padcfglock,
+                                  ADL_P_PADCFGLOCKTX_GPP_B: padcfglocktx})
+        csm._helper = self.helper
+        return csm.main()
+
+    def test_passes_when_both_locks_set(self) -> None:
+        self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
+        self.assertIn(ADL_P_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
+        self.assertIn(ADL_P_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
+
+    def test_fails_when_only_padcfglock_set(self) -> None:
+        self.assertEqual(self._run(GPP_B13, 0), ExitCode.FAIL)
+
+    def test_fails_when_only_padcfglocktx_set(self) -> None:
+        self.assertEqual(self._run(0, GPP_B13), ExitCode.FAIL)
+
+    def test_fails_when_unlocked(self) -> None:
+        self.assertEqual(self._run(0, 0), ExitCode.FAIL)
+
+    def test_ignores_other_pads_in_group(self) -> None:
+        others = 0xFFFFFFFF & ~GPP_B13
+        self.assertEqual(self._run(others, others), ExitCode.FAIL)
+
+
+if __name__ == '__main__':
+    unittest.main()
