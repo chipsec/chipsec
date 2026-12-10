@@ -63,7 +63,7 @@ class wsmt(BaseModule):
             wsmt_table.parse(table_data[0][1])
         except TypeError:
             self.logger.log_error('Issue parsing the WSMT table data.')
-            self.result.setStatusBit(self.result.status.PARSE_ISSUE)
+            self.result.setStatusBit(self.result.status.PARSE_ERROR)
             return self.result.getReturnCode(ModuleResult.ERROR)
 
         self.logger.log(wsmt_table)
@@ -71,15 +71,15 @@ class wsmt(BaseModule):
         if (not wsmt_table.fixed_comm_buffers) or (not wsmt_table.comm_buffer_nested_ptr_protection) or (not wsmt_table.system_resource_protection):
             self.logger.log_warning('WSMT table is present but certain mitigations are missing.')
             self.result.setStatusBit(self.result.status.MITIGATION)
-            self.res = self.result.getReturnCode(ModuleResult.WARNING)
+            return self.result.getReturnCode(ModuleResult.WARNING)
         else:
             self.logger.log_passed('WSMT table is present and reports all supported mitigations.')
             self.result.setStatusBit(self.result.status.SUCCESS)
-            self.res = self.result.getReturnCode(ModuleResult.PASSED)
+            return self.result.getReturnCode(ModuleResult.PASSED)
 
     def run(self, module_argv):
         self.logger.start_test('WSMT Configuration')
-        self.check_wsmt()
+        self.res = self.check_wsmt()
         if self.res == ModuleResult.WARNING:
             self.logger.log_important('Manual analysis of SMI handlers is required to determine if they can be abused by attackers to circumvent VBS.')
         return self.res
