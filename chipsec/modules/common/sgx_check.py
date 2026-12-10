@@ -129,7 +129,7 @@ class sgx_check(BaseModule):
         self.logger.log('\n[*] Verifying IA32_FEATURE_CONTROL MSR is locked')
         fc_lock_reg_list = self.cs.control.get_list_by_name('Ia32FeatureControlLock')
         fc_lock_reg_list.read()
-        locked = fc_lock_reg_list.is_all_field_value(1, 'Ia32FeatureControlLock')
+        locked = fc_lock_reg_list.is_all_value(1)
         if locked:
             self.logger.log_good('IA32_Feature_Control locked')
         else:
