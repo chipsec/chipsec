@@ -43,6 +43,7 @@
   <!-- #################################### -->
     <controls>
         <control name="TopSwap"  register="BUC" field="TS" desc="Top Swap"/>
+        <control name="RtcBiosInterfaceLockDown" register="RC" field="BILD" desc="RTC BIOS Interface Lock-Down"/>
     </controls>
 
     <locks>

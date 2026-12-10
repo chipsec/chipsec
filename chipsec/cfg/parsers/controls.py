@@ -155,6 +155,15 @@ class CONTROLHelper(BaseConfigHelper):
         """
         return self.cfg.get('register', getattr(self.__reg, 'name', 'Unknown Register'))
 
+    def get_register_object(self) -> Any:
+        """
+        Get the register object backing this control.
+
+        Returns:
+            Register object containing this control field
+        """
+        return self.__reg
+
     def get_current_value(self) -> Optional[int]:
         """
         Get the current cached value without reading from hardware.

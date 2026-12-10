@@ -33,15 +33,16 @@ Examples:
 
 Registers used:
     - BiosInterfaceLockDown (control)
+    - RtcBiosInterfaceLockDown (control)
     - TopSwapStatus (control)
     - TopSwap (control)
 
 """
 
-from chipsec.library.exceptions import CSReadError
+from chipsec.library.exceptions import CSConfigError, CSReadError
 from chipsec.module_common import BaseModule, BIOS
 from chipsec.library.returncode import ModuleResult
-from typing import List
+from typing import List, Tuple
 
 TAGS = [BIOS]
 METADATA_TAGS = ['OPENSOURCE', 'IA', 'COMMON', 'BIOS_TS']
@@ -61,7 +62,6 @@ class bios_ts(BaseModule):
         bild = self.cs.control.get_list_by_name('BiosInterfaceLockDown')
         bild.read_and_print()
         lock_failed = bild.is_any_value(0)
-        lock_unverified = False
 
         if self.cs.control.is_defined('TopSwapStatus'):
             top_swap_status = self.cs.control.get_list_by_name('TopSwapStatus')
@@ -71,34 +71,8 @@ class bios_ts(BaseModule):
             top_swap = self.cs.control.get_list_by_name('TopSwap')
             top_swap.read_and_print()
 
-        rtc_regs = self.cs.register.get_list_by_name('RC')
-        rtc_bild_regs = rtc_regs.filter_with_field('BILD')
-        if rtc_bild_regs:
-            verified_regs = []
-            for reg in rtc_bild_regs:
-                try:
-                    reg.read()
-                except Exception as err:
-                    lock_unverified = True
-                    self.logger.log_debug(
-                        f'Unable to read RC.BILD register: {err}'
-                    )
-                else:
-                    all_ones = reg.value == (1 << (reg.size * 8)) - 1
-                    if reg.value is None or all_ones:
-                        lock_unverified = True
-                    else:
-                        verified_regs.append(reg)
-            if lock_unverified:
-                self.logger.log_warning(
-                    'Unable to verify RTC BIOS Interface Lock-Down (RC.BILD)'
-                )
-                self.result.setStatusBit(self.result.status.VERIFY)
-            if any(reg.get_field('BILD') != 1 for reg in verified_regs):
-                lock_failed = True
-                self.logger.log_bad(
-                    'RTC BIOS Interface Lock-Down (RC.BILD) is not set'
-                )
+        rtc_failed, lock_unverified = self.check_rtc_bios_iface_lock()
+        lock_failed = lock_failed or rtc_failed
 
         if lock_failed:
             res = ModuleResult.FAILED
@@ -112,6 +86,31 @@ class bios_ts(BaseModule):
             self.logger.log_passed('BIOS Interface is locked (including Top Swap Mode)')
 
         return self.result.getReturnCode(res)
+
+    def check_rtc_bios_iface_lock(self) -> Tuple[bool, bool]:
+        """Returns (failed, unverified); each instance is evaluated independently."""
+        if not self.cs.control.is_defined('RtcBiosInterfaceLockDown'):
+            return False, False
+
+        failed = False
+        unverified = False
+        for ctrl in self.cs.control.get_list_by_name('RtcBiosInterfaceLockDown'):
+            reg = ctrl.get_register_object()
+            try:
+                value = reg.read()
+            except (CSReadError, CSConfigError) as err:
+                self.logger.log_warning(f'Unable to read RtcBiosInterfaceLockDown: {err}')
+                self.result.setStatusBit(self.result.status.VERIFY)
+                unverified = True
+                continue
+            self.logger.log(str(reg))
+            if value == reg.get_mask():
+                self.logger.log_warning(f'{ctrl.get_register_name()} read returned all 0xFFs')
+                self.result.setStatusBit(self.result.status.ALL_FFS)
+                unverified = True
+            elif reg.get_field(ctrl.field) == 0:
+                failed = True
+        return failed, unverified
 
     def run(self, module_argv: List[str]) -> int:
         self.logger.start_test('BIOS Interface Lock (including Top Swap Mode)')

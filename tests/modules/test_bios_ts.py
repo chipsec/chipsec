@@ -23,8 +23,13 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from chipsec.library.exceptions import CSReadError
 from chipsec.library.returncode import ModuleResult
 from chipsec.modules.common.bios_ts import bios_ts
+
+RC_MASK = 0xFFFFFFFF
+RC_BILD_SET = 0x80000008
+RC_BILD_CLEAR = 0x00000008
 
 
 class FakeControlList(list):
@@ -36,112 +41,107 @@ class FakeControlList(list):
 
 
 class FakeRegister:
-    def __init__(self, value, bild, read_error=None):
+    def __init__(self, value):
         self.value = value
-        self.size = 4
-        self.bild = bild
-        self.read_error = read_error
 
     def read(self):
-        if self.read_error:
-            raise self.read_error
+        if isinstance(self.value, Exception):
+            raise self.value
         return self.value
 
-    def has_field(self, field):
-        return field == 'BILD'
+    def get_mask(self):
+        return RC_MASK
 
-    def get_field(self, field, preserve_field_position=False):
-        return self.bild
+    def get_field(self, field):
+        return (self.value >> 31) & 1
 
 
-class FakeRegisterList(list):
-    def read(self):
-        return [register.read() for register in self]
+class FakeRtcControl:
+    field = 'BILD'
 
-    def filter_with_field(self, field):
-        return FakeRegisterList(
-            register for register in self if register.has_field(field)
+    def __init__(self, register):
+        self.register = register
+
+    def get_register_object(self):
+        return self.register
+
+    def get_register_name(self):
+        return 'RC'
+
+
+def _build_module(spi_lock_value, rtc_values=None):
+    module = bios_ts.__new__(bios_ts)
+    module.cs = Mock()
+    module.logger = Mock()
+    module.result = Mock()
+    controls = {'BiosInterfaceLockDown': FakeControlList([spi_lock_value])}
+    if rtc_values is not None:
+        controls['RtcBiosInterfaceLockDown'] = FakeControlList(
+            FakeRtcControl(FakeRegister(value)) for value in rtc_values
         )
-
-    def is_all_field_value(self, value, field):
-        return all(register.get_field(field) == value for register in self)
-
-
-def _build_module(spi_lock_value, rtc_registers):
-    module_self = Mock()
-    module_self.cs.control.get_list_by_name.return_value = FakeControlList(
-        [spi_lock_value]
+    module.cs.control.is_defined.side_effect = lambda name: name in controls
+    module.cs.control.get_list_by_name.side_effect = lambda name: controls[name]
+    module.result.status = SimpleNamespace(
+        LOCKS=object(), VERIFY=object(), ALL_FFS=object()
     )
-    module_self.cs.control.is_defined.return_value = False
-    module_self.cs.register.get_list_by_name.return_value = FakeRegisterList(
-        rtc_registers
-    )
-    module_self.result.status = SimpleNamespace(
-        LOCKS=object(), VERIFY=object()
-    )
-    module_self.result.getReturnCode.side_effect = lambda result: result
-    return module_self
+    module.result.getReturnCode.side_effect = lambda result: result
+    return module
+
+
+def _status_bits(module):
+    return [call.args[0] for call in module.result.setStatusBit.call_args_list]
 
 
 class TestBiosTs(unittest.TestCase):
+    def test_passes_without_rtc_control_when_spi_locked(self):
+        module = _build_module(1)
+
+        self.assertEqual(ModuleResult.PASSED, module.check_bios_iface_lock())
+        self.assertEqual([], _status_bits(module))
+
+    def test_fails_without_rtc_control_when_spi_unlocked(self):
+        module = _build_module(0)
+
+        self.assertEqual(ModuleResult.FAILED, module.check_bios_iface_lock())
+        self.assertEqual([module.result.status.LOCKS], _status_bits(module))
+
     def test_fails_when_rtc_bios_interface_lock_is_clear(self):
-        module_self = _build_module(1, [FakeRegister(0, 0)])
+        module = _build_module(1, [RC_BILD_CLEAR])
 
-        result = bios_ts.check_bios_iface_lock(module_self)
+        self.assertEqual(ModuleResult.FAILED, module.check_bios_iface_lock())
+        self.assertEqual([module.result.status.LOCKS], _status_bits(module))
 
-        self.assertEqual(ModuleResult.FAILED, result)
-        module_self.result.setStatusBit.assert_called_once_with(
-            module_self.result.status.LOCKS
-        )
+    def test_warns_when_rtc_register_is_all_ffs(self):
+        module = _build_module(1, [RC_MASK])
 
-    def test_warns_when_rtc_register_is_unreadable(self):
-        module_self = _build_module(1, [FakeRegister(0xFFFFFFFF, 1)])
-
-        result = bios_ts.check_bios_iface_lock(module_self)
-
-        self.assertEqual(ModuleResult.WARNING, result)
-        module_self.result.setStatusBit.assert_called_once_with(
-            module_self.result.status.VERIFY
-        )
+        self.assertEqual(ModuleResult.WARNING, module.check_bios_iface_lock())
+        self.assertEqual([module.result.status.ALL_FFS], _status_bits(module))
 
     def test_warns_when_rtc_register_read_raises(self):
-        module_self = _build_module(
-            1,
-            [FakeRegister(None, 1, read_error=RuntimeError('read failed'))],
-        )
+        module = _build_module(1, [CSReadError('read failed')])
 
-        result = bios_ts.check_bios_iface_lock(module_self)
+        self.assertEqual(ModuleResult.WARNING, module.check_bios_iface_lock())
+        self.assertEqual([module.result.status.VERIFY], _status_bits(module))
 
-        self.assertEqual(ModuleResult.WARNING, result)
-        module_self.result.setStatusBit.assert_called_once_with(
-            module_self.result.status.VERIFY
-        )
+    def test_fails_on_clear_lock_with_another_all_ffs_instance(self):
+        module = _build_module(1, [RC_MASK, RC_BILD_CLEAR])
+
+        self.assertEqual(ModuleResult.FAILED, module.check_bios_iface_lock())
+        self.assertIn(module.result.status.LOCKS, _status_bits(module))
+        self.assertIn(module.result.status.ALL_FFS, _status_bits(module))
 
     def test_fails_on_clear_lock_with_another_read_error(self):
-        module_self = _build_module(
-            1,
-            [
-                FakeRegister(0, 0),
-                FakeRegister(None, 1, read_error=RuntimeError('read failed')),
-            ],
-        )
+        module = _build_module(1, [CSReadError('read failed'), RC_BILD_CLEAR])
 
-        result = bios_ts.check_bios_iface_lock(module_self)
-
-        self.assertEqual(ModuleResult.FAILED, result)
-        module_self.result.setStatusBit.assert_any_call(
-            module_self.result.status.LOCKS
-        )
-        module_self.result.setStatusBit.assert_any_call(
-            module_self.result.status.VERIFY
-        )
+        self.assertEqual(ModuleResult.FAILED, module.check_bios_iface_lock())
+        self.assertIn(module.result.status.LOCKS, _status_bits(module))
+        self.assertIn(module.result.status.VERIFY, _status_bits(module))
 
     def test_passes_when_both_interface_locks_are_set(self):
-        module_self = _build_module(1, [FakeRegister(0x80000008, 1)])
+        module = _build_module(1, [RC_BILD_SET])
 
-        result = bios_ts.check_bios_iface_lock(module_self)
-
-        self.assertEqual(ModuleResult.PASSED, result)
+        self.assertEqual(ModuleResult.PASSED, module.check_bios_iface_lock())
+        self.assertEqual([], _status_bits(module))
 
 
 if __name__ == '__main__':
