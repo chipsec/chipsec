@@ -94,8 +94,13 @@ class SMBusCommand(BaseCommand):
         parser_process_call.set_defaults(func=self.process_call, command='process_call')
 
         # scan
-        parser_scan = subparsers.add_parser('scan', parents=[parser_opts, parser_start], help='Scan a range of device addresses')
-        parser_scan.set_defaults(func=self.scan, command='scan', s_min=0x00, s_max=0x7F)
+        # Own arguments rather than parser_start: argparse parents share action objects, so dump's defaults would leak in.
+        parser_scan = subparsers.add_parser('scan', parents=[parser_opts], help='Scan a range of device addresses')
+        parser_scan.add_argument('r_min', metavar='start', type=lambda x: int(x, 0), nargs='?', default=0x00,
+                                 help='Start of range (default: 0x00)')
+        parser_scan.add_argument('r_max', metavar='stop', type=lambda x: int(x, 0), nargs='?', default=0x7F,
+                                 help='End of range (default: 0x7F)')
+        parser_scan.set_defaults(func=self.scan, command='scan')
 
         # dump
         parser_dump = subparsers.add_parser('dump', parents=[parser_opts, parser_dev, parser_start], help='Dump a device address')
@@ -118,9 +123,9 @@ class SMBusCommand(BaseCommand):
         self.logger.log(''.join(_str))
 
     def scan(self):
-        self.logger.log_heading(f'Scanning range 0x{self.s_min:02X} - 0x{self.s_max:02X}')
-        forward_list = self.scan_range(self.s_min, self.s_max)
-        reverse_list = self.scan_range(self.s_min, self.s_max, True)
+        self.logger.log_heading(f'Scanning range 0x{self.r_min:02X} - 0x{self.r_max:02X}')
+        forward_list = self.scan_range(self.r_min, self.r_max)
+        reverse_list = self.scan_range(self.r_min, self.r_max, True)
         inter_list = list(set(forward_list).union(reverse_list))
         # verify entries within list
         final_list = []
@@ -129,10 +134,10 @@ class SMBusCommand(BaseCommand):
                 final_list.append(entry)
                 sleep(1)
         buf = ''
-        for x in range(0, self.s_max + 1):
+        for x in range(0, self.r_max + 1):
             if x in final_list:
                 buf += f'{x:02x}'
-            elif x < self.s_min:
+            elif x < self.r_min:
                 buf += '  '
             else:
                 buf += '--'
@@ -144,7 +149,6 @@ class SMBusCommand(BaseCommand):
             devs = range(fmax, fmin - 1, -1)
         else:
             devs = range(fmin, fmax + 1)
-        devs = [0x52]
         for dev_addr in devs:
             self.logger.log_verbose(f'Scanning device {dev_addr:x}')
             if self.is_i2c:
@@ -218,7 +222,7 @@ class SMBusCommand(BaseCommand):
             res = self._smbus.process_call(self.dev_addr, 0x00, self.offset, user_read_reg)
         else:
             res = self._read_range(self.offset, self.size)
-        if not any(result is None for result in res):
+        if res is not False and not any(result is None for result in res):
             self.logger.log_verbose(f'Read success for device: 0x{self.dev_addr:X}')
             if self.logger.VERBOSE:
                 print_buffer([chr(i) for i in res])
@@ -227,7 +231,7 @@ class SMBusCommand(BaseCommand):
 
     def readblock(self):
         res = self._smbus.read_block(self.dev_addr, self.offset)
-        if not any(result is None for result in res):
+        if res is not False and not any(result is None for result in res):
             self.logger.log_verbose(f'Read success for device: 0x{self.dev_addr:X}')
             if self.logger.VERBOSE:
                 print_buffer([chr(i) for i in res])
@@ -274,26 +278,29 @@ class SMBusCommand(BaseCommand):
         msize = self.size
         offset = self.offset
         value = self.write_data
-        write_size = 2
-        while msize:
-            if msize > 2 and write_size == 2:
+        use_word = True
+        lres = False
+        while msize > 0:
+            if use_word and msize >= 2:
                 valueH = (value & 0xFF00) >> 8
                 valueL = (value & 0xFF)
                 lres = self._smbus.write_word(self.dev_addr, offset, valueH, valueL)
                 if not lres:
-                    write_size = 1
+                    use_word = False
                     continue
+                write_size = 2
             else:
-                lres = self._smbus.write_byte(self.dev_addr, offset, value)
+                lres = self._smbus.write_byte(self.dev_addr, offset, value & 0xFF)
+                write_size = 1
+            if lres is False:
+                break
             msize -= write_size
             offset += write_size
             value >>= (8 * write_size)
-            if lres is False:
-                break
         return lres
 
     def process_call(self):
-        val_h = (self.write_data & 0xFF00) >> 16
+        val_h = (self.write_data & 0xFF00) >> 8
         val_l = self.write_data & 0xFF
         res = self._smbus.process_call(self.dev_addr, self.offset, val_h, val_l)
         if res is not False:
