@@ -261,24 +261,24 @@ class TestSmbusCommandScan(unittest.TestCase):
         cmd._smbus.quick_write.return_value = False
         with patch('chipsec.utilcmd.smbus_cmd.sleep'):
             cmd.func()
-        grid = cmd.logger.log.call_args.args[0]
+        grid = cmd.logger.log.call_args[0][0]
         self.assertIn('52', grid)
         self.assertIn('--', grid)
 
-    def test_scan_default_range_skips_reserved_addresses(self) -> None:
+    def test_scan_default_range_covers_all_addresses(self) -> None:
         cmd = _make_cmd('scan')
         cmd._smbus.read_byte.return_value = False
         cmd._smbus.quick_write.return_value = False
         cmd.func()
-        probed = {c.args[0] for c in cmd._smbus.read_byte.call_args_list + cmd._smbus.quick_write.call_args_list}
-        self.assertEqual(probed, set(range(0x08, 0x78)))
+        probed = {c[0][0] for c in cmd._smbus.read_byte.call_args_list + cmd._smbus.quick_write.call_args_list}
+        self.assertEqual(probed, set(range(0x00, 0x80)))
 
     def test_scan_reads_eeprom_ranges_instead_of_writing(self) -> None:
         cmd = _make_cmd('scan')
         cmd._smbus.read_byte.return_value = False
         cmd._smbus.quick_write.return_value = False
         cmd.func()
-        written = {c.args[0] for c in cmd._smbus.quick_write.call_args_list}
+        written = {c[0][0] for c in cmd._smbus.quick_write.call_args_list}
         self.assertFalse(written & (set(range(0x30, 0x38)) | set(range(0x50, 0x58))))
 
     def test_scan_honors_requested_range(self) -> None:
@@ -286,7 +286,7 @@ class TestSmbusCommandScan(unittest.TestCase):
         cmd._smbus.read_byte.return_value = False
         with patch('chipsec.utilcmd.smbus_cmd.sleep'):
             cmd.func()
-        probed = {c.args[0] for c in cmd._smbus.read_byte.call_args_list}
+        probed = {c[0][0] for c in cmd._smbus.read_byte.call_args_list}
         self.assertEqual(probed, {0x30, 0x31})
 
 

@@ -96,10 +96,10 @@ class SMBusCommand(BaseCommand):
         # scan
         # Own arguments rather than parser_start: argparse parents share action objects, so dump's defaults would leak in.
         parser_scan = subparsers.add_parser('scan', parents=[parser_opts], help='Scan a range of device addresses')
-        parser_scan.add_argument('r_min', metavar='start', type=lambda x: int(x, 0), nargs='?', default=0x08,
-                                 help='Start of range (default: 0x08)')
-        parser_scan.add_argument('r_max', metavar='stop', type=lambda x: int(x, 0), nargs='?', default=0x77,
-                                 help='End of range (default: 0x77)')
+        parser_scan.add_argument('r_min', metavar='start', type=lambda x: int(x, 0), nargs='?', default=0x00,
+                                 help='Start of range (default: 0x00)')
+        parser_scan.add_argument('r_max', metavar='stop', type=lambda x: int(x, 0), nargs='?', default=0x7F,
+                                 help='End of range (default: 0x7F)')
         parser_scan.set_defaults(func=self.scan, command='scan')
 
         # dump
