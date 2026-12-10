@@ -116,7 +116,7 @@ class VMMCommand(BaseCommand):
         self.logger.log("[CHIPSEC]   R10: 0x{:016X}".format(self.r10))
         self.logger.log("[CHIPSEC]   R11: 0x{:016X}".format(self.r11))
 
-        rax = self.cs.hals.vmm.hypercall(self.ax, self.bx, self.cx, self.dx, self.si, self.di, self.r8, self.r9, self.r10, self.r11)
+        rax = self.cs.hals.vmm.hypercall(self.ax, self.bx, self.cx, self.dx, self.di, self.si, self.r8, self.r9, self.r10, self.r11)
 
         self.logger.log("[CHIPSEC] < RAX: 0x{:016X}".format(rax))
 

@@ -57,7 +57,7 @@ class SPDCommand(BaseCommand):
 
         parser_read = subparsers.add_parser('read')
         parser_read.add_argument('dev', type=str, help="Device Address")
-        parser_read.add_argument('off', type=lambda x: int(x, 16), nargs='?', default=None, help="Offset (hex)")
+        parser_read.add_argument('off', type=lambda x: int(x, 16), help="Offset (hex)")
         parser_read.set_defaults(func=self.spd_read)
 
         parser_write = subparsers.add_parser('write')
