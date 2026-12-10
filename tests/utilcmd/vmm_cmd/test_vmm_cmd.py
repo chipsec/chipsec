@@ -34,7 +34,7 @@ def _make_cmd(args: str) -> VMMCommand:
 
 
 def _logged(cmd) -> str:
-    return '\n'.join(str(c.args[0]) for c in cmd.logger.log.call_args_list)
+    return '\n'.join(str(c[0][0]) for c in cmd.logger.log.call_args_list)
 
 
 class TestVmmCommand(unittest.TestCase):
