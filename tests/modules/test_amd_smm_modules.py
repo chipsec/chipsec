@@ -70,12 +70,11 @@ class TestSmmLock(unittest.TestCase):
         module.cs.register.print.assert_called_once()
         module.logger.log_passed.assert_called_once()
 
-    @unittest.expectedFailure
     def test_run_fails_when_unlocked(self) -> None:
-        # Known bug: smm_lock references self.rc_res, which BaseModule never defines.
         module = _make_module(smm_lock)
         _set_fields(module, {'SmmLock': 0})
         self.assertEqual(module.run([]), ModuleResult.FAILED)
+        module.logger.log_failed.assert_called_once_with('Smm Code is Not Locked')
 
 
 class TestSmmClose(unittest.TestCase):

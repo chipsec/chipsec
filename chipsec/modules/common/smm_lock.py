@@ -66,7 +66,7 @@ class smm_lock(BaseModule):
             res = ModuleResult.FAILED
             if (0 == SmmLock):
                 self.logger.log_failed("Smm Code is Not Locked")
-            self.result.setStatusBit(self.rc_res.status.LOCKS)
+            self.result.setStatusBit(self.result.status.LOCKS)
 
         return self.result.getReturnCode(res)
 
