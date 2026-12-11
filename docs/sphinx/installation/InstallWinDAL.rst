@@ -12,7 +12,7 @@ Python 3.8 or higher (https://www.python.org/downloads/)
 
 pywin32: for Windows API support (https://pypi.org/project/pywin32/#files)
 
-Intel System Studio: (https://software.intel.com/en-us/system-studio)
+Intel DAL (DFx Abstraction Layer) Python CLI, previously distributed with Intel System Studio (the System Studio download page has been retired)
 
 git: open source distributed version control system (https://git-scm.com/)
 

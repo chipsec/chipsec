@@ -41,22 +41,22 @@ Usage:
 
 Examples:
 
->>> chipsec_main -m tools.uefi.scan_image
+>>> chipsec_main.py -m tools.uefi.scan_image
 
 Creates a list of EFI executable binaries in ``efilist.json`` from the firmware
 image extracted from ROM
 
->>> chipsec_main -i -n -m tools.uefi.scan_image -a generate,efilist.json,uefi.rom
+>>> chipsec_main.py -i -n -m tools.uefi.scan_image -a generate,efilist.json,uefi.rom
 
 Creates a list of EFI executable binaries in ``efilist.json`` from ``uefi.rom``
 firmware binary
 
->>> chipsec_main -i -n -m tools.uefi.scan_image -a generate,efilist.json,uefi.rom,norm
+>>> chipsec_main.py -i -n -m tools.uefi.scan_image -a generate,efilist.json,uefi.rom,norm
 
 Same, and also records each module's ``sha256_norm``, which stays the same
 wherever the module is placed in flash
 
->>> chipsec_main -i -n -m tools.uefi.scan_image -a check,efilist.json,uefi.rom
+>>> chipsec_main.py -i -n -m tools.uefi.scan_image -a check,efilist.json,uefi.rom
 
 Decodes ``uefi.rom`` UEFI firmware image binary and checks all EFI executables
 in it against a list defined in ``efilist.json``

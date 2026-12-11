@@ -61,6 +61,10 @@ Run CHIPSEC in UEFI Shell
 Building UEFI Python 3.6.8 (optional)
 -------------------------------------
 
+.. note::
+
+   The UEFI shell uses the edk2-libc port of Python 3.6.8. The Python 3.8 or higher requirement in the OS installation guides does not apply here.
+
 #. Start with `Py368Readme.txt <https://github.com/tianocore/edk2-libc/blob/master/AppPkg/Applications/Python/Python-3.6.8/Py368ReadMe.txt>`_
 
     - Latest EDK2, visit `Tianocore EDK2 Github <https://github.com/tianocore/edk2>`_  (Make sure to update submodules)

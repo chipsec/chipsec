@@ -27,8 +27,8 @@ Usage:
     ``chipsec_util id hash <module hash>``
 
 Examples:
-    >>> chipsec_util.py id name chipsec.modules.common.remap
-    >>> chipsec_util.py id hash 0x67eb58d
+    >>> chipsec_util id name chipsec.modules.common.remap
+    >>> chipsec_util id hash 0x67eb58d
 """
 
 from chipsec.library.returncode import get_module_ids_dictionary, generate_hash_id
