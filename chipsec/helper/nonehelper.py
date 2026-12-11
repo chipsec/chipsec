@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Helper without an OS backend; every hardware access raises ``UnimplementedAPIError``.
+"""
+
 from chipsec.library.exceptions import UnimplementedAPIError
 from chipsec.helper.basehelper import Helper
 from typing import Dict, List, Tuple, Optional, TYPE_CHECKING

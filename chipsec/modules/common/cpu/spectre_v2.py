@@ -122,6 +122,11 @@ References:
 - Retpoline: a software construct for preventing branch-target-injection:
   https://support.google.com/faqs/answer/7625886
 
+Usage:
+    ``chipsec_main -m common.cpu.spectre_v2``
+
+Examples:
+    >>> chipsec_main.py -m common.cpu.spectre_v2
 """
 
 from chipsec.module_common import BaseModule, CPU, HWCONFIG, SMM

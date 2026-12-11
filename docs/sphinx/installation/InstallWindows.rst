@@ -102,14 +102,14 @@ Alternate Build Methods
 
 Method 1:
 
-   - Open the Visual Studio project file (drivers/windows/chipsec_hlpr.vcxproj) using Visual Studio
+   - Open the Visual Studio project file (drivers/windows/chipsec/chipsec_hlpr.vcxproj) using Visual Studio
    - Select Platform and configuration (X86 or x64, Release)
    - Go to Build -> Build Solution
 
 Method 2:
 
    - Open a VS developer command prompt
-   - ``> cd <CHIPSEC_ROOT_DIR>\drivers\windows``
+   - ``> cd <CHIPSEC_ROOT_DIR>\drivers\windows\chipsec``
    - Build driver using msbuild command:
       - ``> msbuild /p:Platform=x64``
 

@@ -21,16 +21,15 @@
 
 """
 This module verifies support for Rom Armor and SPI ROM protections.
+It queries the PSP HSTI state for Rom Armor and checks that the host cannot access the SPI controller BAR.
 
-Reference:
-
-
-usage:
+Usage:
     ``chipsec_main -m common.rom_armor``
 
 Examples:
     >>> chipsec_main.py -m common.rom_armor
 
+This module will only run on AMD platforms.
 """
 
 from chipsec.module_common import BaseModule, BIOS, SMM

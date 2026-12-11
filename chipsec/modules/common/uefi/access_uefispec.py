@@ -25,7 +25,7 @@ Checks protection of UEFI variables defined in the UEFI spec to have certain per
 
 Returns failure if variable attributes are not as defined in `table 11 "Global Variables" <http://uefi.org/>`_ of the UEFI spec.
 
-usage:
+Usage:
     ``chipsec_main -m common.uefi.access_uefispec [-a modify[,attribute]]``
 
     - ``[-a modify[,attribute]]``: Attempt to modify each variable in addition to checking attributes; optionally change the attribute as well

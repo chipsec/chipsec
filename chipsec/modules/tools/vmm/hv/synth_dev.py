@@ -32,6 +32,10 @@ Usage:
 
   ``chipsec_main.py -i -m tools.vmm.hv.synth_dev -a fuzz,<relid> -l log.txt``
 
+Examples:
+    >>> chipsec_main.py -i -m tools.vmm.hv.synth_dev -a info
+    >>> chipsec_main.py -i -m tools.vmm.hv.synth_dev -a fuzz,5 -l log.txt
+
 Note: the fuzzer is incompatible with native VMBus driver (``vmbus.sys``). To use it, remove ``vmbus.sys``
 """
 

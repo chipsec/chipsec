@@ -28,6 +28,10 @@
 #   910-976, 980, 984, 988, 992, 996, 1011-1026, 1030-1099, 1192-1209,
 #   1213-1219, 1223-1244, 1248-1279, 1293, 1297-1342, 1346-1351
 
+"""
+Parsers for UEFI variable stores (NVAR, VSS, ...) and EFI signature lists.
+"""
+
 import codecs
 import os
 import struct

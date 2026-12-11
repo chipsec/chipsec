@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+PCI vendor IDs of the supported CPU architectures.
+"""
+
 class ARCH_VID:
     INTEL = 0x8086
     AMD = 0x1022

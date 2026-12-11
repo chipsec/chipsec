@@ -28,7 +28,7 @@ Reference:
 Usage:
   ``chipsec_main -m common.remap``
 
-Example:
+Examples:
     >>> chipsec_main.py -m common.remap
 
 Registers used:

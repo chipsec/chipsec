@@ -20,13 +20,13 @@
 
 
 """
-Compatible SMM memory (SMRAM) Protection check module
-This CHIPSEC module simply reads SMRAMC and checks that D_LCK is set.
+AMD SMM memory (ASEG/TSEG) close check module
+This CHIPSEC module reads SMMMASK and checks that the ACLOSE and TCLOSE bits are clear.
 
 Reference:
 https://www.amd.com/en/resources/product-security/bulletin/amd-sb-7014.html
 
-usage:
+Usage:
     ``chipsec_main -m common.smm_close``
 
 Examples:

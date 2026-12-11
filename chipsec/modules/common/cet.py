@@ -24,7 +24,7 @@ Reports CET Settings
 Usage:
   ``chipsec_main -m common.cet``
 
-Example:
+Examples:
     >>> chipsec_main.py -m common.cet
 
 .. note::

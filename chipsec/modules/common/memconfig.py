@@ -26,7 +26,7 @@ that memory map registers are correctly configured and locked down.
 Usage:
   ``chipsec_main -m common.memconfig``
 
-Example:
+Examples:
     >>> chipsec_main.py -m common.memconfig
 
 .. note::

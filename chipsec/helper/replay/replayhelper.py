@@ -14,6 +14,10 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
+"""
+Helper that replays hardware access results from a ``RecordHelper`` JSON recording.
+"""
+
 from ast import literal_eval
 from json import loads
 import os

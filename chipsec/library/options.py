@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Reads command-line defaults from ``chipsec/options/cmd_options.ini``.
+"""
+
 import os
 import configparser
 from typing import Any, List

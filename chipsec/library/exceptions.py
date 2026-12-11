@@ -24,6 +24,11 @@
 # ================================================
 
 # Register
+
+"""
+CHIPSEC exception types.
+"""
+
 class UninitializedRegisterError (RuntimeError):
     pass
 

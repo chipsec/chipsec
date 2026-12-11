@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Hypervisor (VMM) type identifiers.
+"""
+
 VMM_NONE = 0
 VMM_XEN = 0x1
 VMM_HYPER_V = 0x2
