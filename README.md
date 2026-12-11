@@ -24,8 +24,6 @@ Release Convention
 Projects That Include CHIPSEC
 -----------------------------
 
- * [ArchStrike](https://archstrike.org)
-
  * [BlackArch Linux](https://www.blackarch.org/index.html)
 
  * [Linux UEFI Validation (LUV) (Archived)](https://github.com/intel/luv-yocto)
@@ -51,6 +49,10 @@ For any questions or suggestions please contact us at: chipsec@intel.com
 Discord:
 
  * [CHIPSEC Discord Server](https://discord.gg/NvxdPe8RKt)
+
+Bluesky:
+
+ * [CHIPSEC on Bluesky](https://bsky.app/profile/chipsec.bsky.social)
 
 Twitter:
 

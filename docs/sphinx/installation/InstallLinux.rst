@@ -5,8 +5,7 @@ Tested on:
    - `Fedora LXDE 64bit <https://spins.fedoraproject.org/lxde/>`__
    - `Ubuntu 64bit <https://www.ubuntu.com/download>`__
    - `Debian 64bit and 32bit <https://www.debian.org/>`__
-   - `Linux UEFI Validation (LUV) <https://01.org/linux-uefi-validation>`__
-   - `ArchStrike Linux <https://archstrike.org/downloads>`__
+   - `Linux UEFI Validation (LUV) (Archived) <https://github.com/intel/luv-yocto>`__
    - `Kali Linux <https://www.kali.org/downloads/>`__
 
 Run CHIPSEC on a desired Linux distribution or create a live Linux image on a USB flash drive and boot to it.
@@ -62,7 +61,7 @@ Installing CHIPSEC
 
 .. note::
 
-   Version in PyPI is outdate please refrain from using until further notice
+   The version on PyPI predates CHIPSEC 2.x and is outdated. Install from source until further notice.
 
 **Get CHIPSEC package from latest source code**
 
