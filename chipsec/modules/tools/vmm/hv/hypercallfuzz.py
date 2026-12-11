@@ -34,6 +34,10 @@ Usage:
     - ``vector``		hypercall vector
     - ``iterations``		number of hypercall iterations
 
+Examples:
+    >>> chipsec_main.py -i -m tools.vmm.hv.hypercallfuzz -a params-info -l log.txt
+    >>> chipsec_main.py -i -m tools.vmm.hv.hypercallfuzz -a status-fuzzing -l log.txt
+
 Note: the fuzzer is incompatible with native VMBus driver (``vmbus.sys``). To use it, remove ``vmbus.sys``
 """
 from chipsec.modules.tools.vmm.hv.define import *

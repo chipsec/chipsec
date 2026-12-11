@@ -14,6 +14,10 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 
+"""
+Helper wrapper that records hardware access results to a JSON file for later replay.
+"""
+
 from inspect import stack
 from json import dumps, loads
 import os

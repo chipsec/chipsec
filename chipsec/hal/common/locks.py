@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+HAL for reading and evaluating locks defined in the platform configuration.
+"""
+
 __version__ = '1.2'
 
 from typing import List, Optional, Tuple

@@ -20,17 +20,15 @@
 
 """
 Compatible SMM memory (SMRAM) Protection check module
-This CHIPSEC module simply reads HWCR and checks that D_LCK is set.
+This CHIPSEC module simply reads HWCR and checks that SmmLock is set.
 
-Reference:
-
-usage:
+Usage:
     ``chipsec_main -m common.smm_lock``
 
 Examples:
     >>> chipsec_main.py -m common.smm_lock
 
-This module will only run on platforms that have HWCR defined.
+This module will only run on AMD platforms that have HWCR defined.
 """
 
 from chipsec.module_common import BaseModule, BIOS, SMM

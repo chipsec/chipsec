@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Abstract base class that defines the OS helper interface.
+"""
+
 from abc import ABC, abstractmethod
 from typing import Dict, List, Tuple, Optional, TYPE_CHECKING
 if TYPE_CHECKING:

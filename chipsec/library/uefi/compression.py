@@ -18,6 +18,10 @@
 # chipsec@intel.com
 
 
+"""
+Compression and decompression of UEFI firmware data (Tiano, EFI, LZMA, Brotli, ...).
+"""
+
 import importlib
 import platform
 import struct

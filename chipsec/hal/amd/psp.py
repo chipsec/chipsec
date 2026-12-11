@@ -19,6 +19,7 @@
 #
 
 """
+HAL for the AMD Platform Security Processor (PSP): SMN register access, mailbox commands and HSTI query.
 """
 
 import time

@@ -26,6 +26,10 @@
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
+"""
+Executes the CPUID instruction natively on Linux without the CHIPSEC driver.
+"""
+
 import mmap
 import platform
 from collections.abc import Callable, Generator

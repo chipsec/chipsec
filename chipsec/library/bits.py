@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Bit mask constants (``BIT0``-``BIT63``) and bit-field manipulation helpers.
+"""
+
 from typing import Optional
 
 BIT0 = 0x0001

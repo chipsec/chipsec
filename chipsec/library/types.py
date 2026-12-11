@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Shared type aliases.
+"""
+
 from typing import Tuple
 
 EfiVariableType = Tuple[int, bytes, int, bytes, str, int]

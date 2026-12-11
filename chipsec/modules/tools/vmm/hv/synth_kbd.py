@@ -25,6 +25,9 @@ Hyper-V VMBus synthetic keyboard fuzzer. Fuzzes inbound ring buffer in VMBus vir
 Usage:
   ``chipsec_main.py -m tools.vmm.hv.synth_kbd -a fuzz -l log.txt``
 
+Examples:
+    >>> chipsec_main.py -m tools.vmm.hv.synth_kbd -a fuzz -l log.txt
+
 Note: the fuzzer is incompatible with native VMBus driver (``vmbus.sys``). To use it, remove ``vmbus.sys``
 """
 

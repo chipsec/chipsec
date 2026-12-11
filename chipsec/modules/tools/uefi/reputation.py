@@ -7,13 +7,16 @@ or contents matching specified regular expressions.
 Important! This module can only detect bad or vulnerable EFI modules based on the file's reputation on VT.
 
 Usage:
-    chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>[,<vt_threshold>,<fw_image>]
-      vt_api_key   : API key to VirusTotal. Can be obtained by visting https://www.virustotal.com/gui/join-us.
-                     This argument must be specified.
-      vt_threshold : The minimal number of different AV vendors on VT which must claim an EFI module is malicious
-                     before failing the test. Defaults to 10.
-      fw_image     : Full file path to UEFI firmware image
-                     If not specified, the module will dump firmware image directly from ROM
+    ``chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>[,<vt_threshold>,<fw_image>]``
+
+    - ``vt_api_key``: API key to VirusTotal (required). Can be obtained by visiting https://www.virustotal.com/gui/join-us.
+    - ``vt_threshold``: The minimal number of different AV vendors on VT which must claim an EFI module is malicious
+      before failing the test. Defaults to 10.
+    - ``fw_image``: Full file path to UEFI firmware image. If not specified, the module will dump the firmware image directly from ROM.
+
+Examples:
+    >>> chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>
+    >>> chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>,5,uefi.rom
 
 .. note::
     - Requires virustotal-api

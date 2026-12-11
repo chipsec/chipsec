@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Reports whether the running Python interpreter has the GIL enabled.
+"""
+
 import sysconfig
 from typing import Optional
 

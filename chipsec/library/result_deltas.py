@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Compares module results against a previous JSON report (``--deltas``) and logs the differences.
+"""
+
 import json
 import time
 import xml.etree.ElementTree as ET

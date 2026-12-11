@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Intel SPI flash constants: region indexes, flash descriptor layout and register masks.
+"""
+
 from collections import namedtuple
 import struct
 from typing import Dict

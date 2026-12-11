@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Finds and lists CHIPSEC modules on disk.
+"""
+
 import os
 import fnmatch
 from chipsec.library.logger import logger

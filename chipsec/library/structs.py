@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+``struct`` packing helpers.
+"""
+
 import struct
 from typing import Dict
 

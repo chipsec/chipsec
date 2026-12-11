@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Memory size, boundary and alignment constants.
+"""
+
 BOUNDARY_1KB = 0x400
 BOUNDARY_2KB = 0x800
 BOUNDARY_4KB = 0x1000

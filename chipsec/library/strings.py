@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+String, bytes and hex formatting helpers.
+"""
+
 import string
 from collections.abc import Iterable
 from time import strftime

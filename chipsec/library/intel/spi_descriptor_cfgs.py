@@ -1,6 +1,10 @@
 
 
 
+"""
+Register layouts of the Intel SPI flash descriptor (FLMAP, FLREG, FLMSTR).
+"""
+
 FLMAP0_CFG = {
     'name': 'FLMAP0',
     'desc': 'Flash Map 0',

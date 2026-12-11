@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+UEFI variable attribute flags, well-known variable names and GUIDs, and attribute helpers.
+"""
+
 from typing import Dict, List
 
 

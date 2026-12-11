@@ -26,6 +26,10 @@
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
+"""
+PCI configuration access on Linux through the legacy 0xCF8/0xCFC I/O ports.
+"""
+
 import mmap
 from collections.abc import Callable
 from ctypes import CDLL, CFUNCTYPE, addressof, c_uint16, c_uint32, c_void_p, get_errno

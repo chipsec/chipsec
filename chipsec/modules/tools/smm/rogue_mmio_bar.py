@@ -28,7 +28,7 @@ Usage:
     - ``smi_start:smi_end``: range of SMI codes (written to IO port 0xB2)
     - ``b:d.f``: PCIe bus/device/function in b:d.f format (in hex)
 
-Example:
+Examples:
     >>> chipsec_main.py -m tools.smm.rogue_mmio_bar -a 0x00:0x80
     >>> chipsec_main.py -m tools.smm.rogue_mmio_bar -a 0x00:0xFF,0:1C.0
 

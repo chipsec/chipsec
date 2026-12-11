@@ -30,7 +30,7 @@ The module returns the following results:
 Usage:
   ``chipsec_main -m common.memlock``
 
-Example:
+Examples:
     >>> chipsec_main.py -m common.memlock
 
 Registers used:

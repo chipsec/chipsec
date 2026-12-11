@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+S3 boot script opcodes, entry structures and encode/decode helpers.
+"""
+
 import struct
 from typing import List, Dict, Optional, Tuple
 

@@ -25,6 +25,10 @@
 #
 # -------------------------------------------------------------------------------
 
+"""
+Discovers HAL modules and exposes them as ``cs.hals.<name>``.
+"""
+
 import os
 from enum import Enum
 from importlib import import_module

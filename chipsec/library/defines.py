@@ -18,6 +18,10 @@
 # chipsec@intel.com
 #
 
+"""
+Common constants and helpers: bit masks, byte packing, string conversion and version info.
+"""
+
 import struct
 import os
 import string
