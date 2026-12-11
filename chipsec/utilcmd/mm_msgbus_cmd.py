@@ -19,8 +19,8 @@
 #
 
 """
->>> chipsec_util mm_msgbus read     <port> <register>
->>> chipsec_util mm_msgbus write    <port> <register> <value>
+>>> chipsec_util mm_msgbus mm_read  <port> <register>
+>>> chipsec_util mm_msgbus mm_write <port> <register> <value>
 >>>
 >>> <port>    : message bus port of the target unit
 >>> <register>: message bus register/offset in the target unit port
@@ -28,8 +28,8 @@
 
 Examples:
 
->>> chipsec_util mm_msgbus read  0x3 0x2E
->>> chipsec_util msgbus mm_write 0x3 0x27 0xE0000001
+>>> chipsec_util mm_msgbus mm_read  0x3 0x2E
+>>> chipsec_util mm_msgbus mm_write 0x3 0x27 0xE0000001
 """
 
 from chipsec.command import BaseCommand, toLoad
@@ -43,7 +43,7 @@ class MMMsgBusCommand(BaseCommand):
         return toLoad.All
 
     def parse_arguments(self) -> None:
-        parser = ArgumentParser(prog='chipsec_util msgbus', usage=__doc__)
+        parser = ArgumentParser(prog='chipsec_util mm_msgbus', usage=__doc__)
         subparsers = parser.add_subparsers()
 
         parser_mmread = subparsers.add_parser('mm_read')

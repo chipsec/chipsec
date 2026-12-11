@@ -27,10 +27,10 @@ Reference:
     - http://www.oracle.com/technetwork/topics/security/cpujan2015-1972971.html
 
 Usage:
-   ``chipsec_main.py -i -m tools.vmm.vbox_crash_apicbase``
+   ``chipsec_main.py -i -m tools.vmm.vbox.vbox_crash_apicbase``
 
 Examples:
-    >>> chipsec_main.py -i -m tools.vmm.vbox_crash_apicbase
+    >>> chipsec_main.py -i -m tools.vmm.vbox.vbox_crash_apicbase
 
 Registers used:
     - IA32_APIC_BASE

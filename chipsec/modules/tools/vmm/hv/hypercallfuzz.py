@@ -23,7 +23,7 @@
 Hyper-V hypercall fuzzer
 
 Usage:
-  ``chipsec_main.py -i -m tools.vmm.hv.hypercall -a <mode>[,<vector>,<iterations>] -l log.txt``
+  ``chipsec_main.py -i -m tools.vmm.hv.hypercallfuzz -a <mode>[,<vector>,<iterations>] -l log.txt``
 
     - ``mode``			fuzzing mode
 

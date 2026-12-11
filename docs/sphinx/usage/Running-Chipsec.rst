@@ -82,13 +82,16 @@ chipsec_main options
    Advanced Options:
      -p, --platform _PLATFORM            Explicitly specify platform code
      --pch _PCH                          Explicitly specify PCH code
+     --mfgid _MFGID                      Force the CPU manufacturer ID instead of detecting it (GenuineIntel, AuthenticAMD)
      -n, --no_driver                     Chipsec won't need kernel mode functions so don't load chipsec driver
      -i, --ignore_platform               Run chipsec even if the platform is not recognized (Deprecated)
+     --csv _CSV_OUT                      Specify filename for CSV output
      -j, --json _JSON_OUT                Specify filename for JSON output
      -x, --xml _XML_OUT                  Specify filename for xml output (JUnit style)
      -k, --markdown                      Specify filename for markdown output
      -t, --moduletype USER_MODULE_TAGS   Run tests of a specific type (tag)
      --list_tags                         List all the available options for -t,--moduletype
+     -lm, --list_modules                 List all the available options for -m,--module/-mx,--module_exclude
      -I, --include IMPORT_PATHS          Specify additional path to load modules from
      --failfast                          Fail on any exception and exit (don't mask exceptions)
      --no_time                           Don't log timestamps
@@ -97,6 +100,7 @@ chipsec_main options
      -nb, --no_banner                    Chipsec won't display banner information
      --skip_config                       Skip configuration and driver loading
      -nl                                 Chipsec won't save logs automatically
+     -rc                                 Return codes mode
 
 JSON results
 ------------
@@ -128,11 +132,13 @@ chipsec_util options
      -l, --log  LOG               Output to log file
      -p, --platform _PLATFORM     Explicitly specify platform code
      --pch _PCH                   Explicitly specify PCH code
+     --mfgid _MFGID               Force the CPU manufacturer ID instead of detecting it (GenuineIntel, AuthenticAMD)
      -n, --no_driver              Chipsec won't need kernel mode functions so don't load chipsec driver
      -i, --ignore_platform        Run chipsec even if the platform is not recognized (Deprecated)
      --helper _HELPER             Specify OS Helper
      -nb, --no_banner             Chipsec won't display banner information
      --skip_config                Skip configuration and driver loading
      -nl                          Chipsec won't save logs automatically
+     -rc                          Return codes mode
      command                      Util command to run
      args                         Additional arguments for specific command. All numeric values are in hex. <width> is in {1 - byte, 2 - word, 4 - dword}
