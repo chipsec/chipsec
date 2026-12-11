@@ -111,7 +111,7 @@ class RegisterCommand(BaseCommand):
             self.logger.log(f"[CHIPSEC] Writing {self.reg_name}.{self.field_name} < 0x{self.value:X}")
             self.cs.register.get_list_by_name(self.reg_name).write_field(self.field_name, self.value)
         else:
-            self.logger.log_error("[CHIPSEC] Register '{self.reg_name}' doesn't have field '{self.field_name}' defined")
+            self.logger.log_error(f"[CHIPSEC] Register '{self.reg_name}' doesn't have field '{self.field_name}' defined")
 
     def reg_get_control(self):
         if self.cs.control.is_defined(self.control_name):
