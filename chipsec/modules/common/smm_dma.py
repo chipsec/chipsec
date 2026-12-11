@@ -36,10 +36,10 @@ References:
     - `Summary of Attack against BIOS and Secure Boot <https://www.defcon.org/images/defcon-22/dc-22-presentations/Bulygin-Bazhaniul-Furtak-Loucaides/DEFCON-22-Bulygin-Bazhaniul-Furtak-Loucaides-Summary-of-attacks-against-BIOS-UPDATED.pdf>`_
 
 Usage:
-    ``chipsec_main -m smm_dma``
+    ``chipsec_main -m common.smm_dma``
 
 Examples:
-    >>> chipsec_main.py -m smm_dma
+    >>> chipsec_main.py -m common.smm_dma
 
 Registers used:
     - TSEGBaseLock (control)

@@ -25,10 +25,10 @@ Reference:
     - See <https://docs.microsoft.com/en-us/windows-hardware/design/device-experiences/oem-uefi-wsmt> for more details.
 
 Usage:
-    ``chipsec_main -m common.wsmt``
+    ``chipsec_main -m tools.wsmt``
 
 Examples:
-    >>> chipsec_main.py -m common.wsmt
+    >>> chipsec_main.py -m tools.wsmt
 
 .. note::
     - Analysis is only necessary if Windows is the primary OS
