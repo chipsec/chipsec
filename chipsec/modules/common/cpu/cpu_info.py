@@ -1,6 +1,6 @@
 # CHIPSEC: Platform Security Assessment Framework
-# Copyright (c) 2018 - 2021, Intel Corporation
-# Copyright (c) 2024, Amd Corporation
+# Copyright (c) 2018-2021, Intel Corporation
+# Copyright (c) 2024, AMD Corporation
 #
 # This program is free software; you can redistribute it and/or
 # modify it under the terms of the GNU General Public License

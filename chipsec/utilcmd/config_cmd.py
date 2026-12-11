@@ -1,4 +1,3 @@
-# !/usr/bin/python
 # CHIPSEC: Platform Security Assessment Framework
 # Copyright (c) 2021, Intel Corporation
 #
@@ -13,9 +12,8 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
-# MA  02110-1301, USA.
-
+# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+#
 # Contact information:
 # chipsec@intel.com
 
