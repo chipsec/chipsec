@@ -72,7 +72,7 @@ class smm_addr(BaseModule):
         else:
             self.logger.log_not_applicable("CPU does not support SMMMask range protection of SMRAM")
             self.result.setStatusBit(self.result.status.NOT_APPLICABLE)
-            self.res = self.result.getReturnCode(ModuleResult.NOTAPPLICABLE)
+            return self.result.getReturnCode(ModuleResult.NOTAPPLICABLE)
         #
         # SMMMask are supported
         #
@@ -99,6 +99,7 @@ class smm_addr(BaseModule):
         if aseg_type in MemType:
             self.logger.log(f"[*] ASEG range memory type is {MemType[aseg_type]}")
         else:
+            smm_addr_ok = False
             self.logger.log_bad(f"ASEG range memory type 0x{aseg_type:X} is invalid")
 
         if smm_addr_ok:
@@ -149,7 +150,7 @@ class smm_addr(BaseModule):
             self.logger.log(f"[*] Trying to read memory at SMM base 0x{tid_base:08X}..")
             ok = 0xFFFFFFFF == self.cs.hals.memory.read_physical_mem_dword(tid_base)
             if not ok:
-                self.logger.log_bad("Able to read SMM base at 0x{tid_base:08X}..")
+                self.logger.log_bad(f"Able to read SMM base at 0x{tid_base:08X}..")
                 break
 
         smm_addr_ok = smm_addr_ok and ok
@@ -166,8 +167,6 @@ class smm_addr(BaseModule):
         else:
             res = ModuleResult.PASSED
             self.logger.log_passed("SMMask protection against cache attack is properly configured")
-
-        res = ModuleResult.PASSED
 
         return self.result.getReturnCode(res)
 
