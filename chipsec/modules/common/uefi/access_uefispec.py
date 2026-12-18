@@ -42,10 +42,12 @@ NOTE:
 Requires an OS with UEFI Runtime API support.
 """
 
+import re
 from chipsec.module_common import BaseModule, SECUREBOOT, BIOS, OPT_MODIFY
 from chipsec.library.returncode import ModuleResult
 from chipsec.hal.common.uefi import UEFI
 from chipsec.library.uefi.variables import EFI_VARIABLE_NON_VOLATILE, EFI_VARIABLE_BOOTSERVICE_ACCESS, EFI_VARIABLE_RUNTIME_ACCESS, get_attr_string
+from chipsec.library.uefi.variables import EFI_GLOBAL_VARIABLE_GUID
 from chipsec.library.uefi.variables import EFI_VARIABLE_TIME_BASED_AUTHENTICATED_WRITE_ACCESS, EFI_VARIABLE_AUTHENTICATED_WRITE_ACCESS, EFI_VARIABLE_APPEND_WRITE
 from chipsec.library.uefi.common import StatusCode
 from typing import List, Optional
@@ -53,6 +55,8 @@ from typing import List, Optional
 
 TAGS = [BIOS, SECUREBOOT]
 METADATA_TAGS = ['OPENSOURCE', 'IA', 'COMMON', 'UEFI', 'ACCESS_UEFISPEC']
+
+NUMBERED_VAR_RE = re.compile(r'(Boot|Driver|Key|SysPrep|PlatformRecovery)[0-9A-Fa-f]{4}')
 
 
 class access_uefispec(BaseModule):
@@ -82,8 +86,6 @@ class access_uefispec(BaseModule):
             "ConInDev": bs | rt,
             "ConOutDev": bs | rt,
             "ErrOutDev": bs | rt,
-            "Boot0001": nv | bs | rt,
-            "Boot0002": nv | bs | rt,
             "BootOrder": nv | bs | rt,
 
             "AuditMode": bs | rt,
@@ -91,14 +93,12 @@ class access_uefispec(BaseModule):
             "BootCurrent": bs | rt,
             "BootOptionSupport": bs | rt,
             "CryptoIndications": nv | bs | rt,
-            "CryptoIndicationsSupport": bs | rt,
-            "CrytopIndicationsActive": bs | rt,
+            "CryptoIndicationsSupported": bs | rt,
+            "CryptoIndicationsActivated": bs | rt,
             "DeployedMode": bs | rt,
             "devAuthBoot": bs | rt,
             "devdbDefault": bs | rt,
-            "Driver0001": nv | bs | rt,
             "DriverOrder": nv | bs | rt,
-            "Key0001": nv | bs | rt,
             "HwErrRecSupport": nv | bs | rt,  # HwErrRecSupport should be RO
             "SetupMode": bs | rt,  # SetupMode should be RO
             "KEK": nv | bs | rt | ta,
@@ -109,21 +109,45 @@ class access_uefispec(BaseModule):
             "KEKDefault": bs | rt,  # RO
             "PKDefault": bs | rt,  # RO
             "dbDefault": bs | rt,  # RO
+            "dbrDefault": bs | rt,  # RO
             "dbxDefault": bs | rt,  # RO
             "dbtDefault": bs | rt,  # RO
             "OsIndicationsSupported": bs | rt,  # RO only after ExitBootServices()
             "OsIndications": nv | bs | rt,
-            "SysPrep0001": nv | bs | rt,
-            "SysPrep0002": nv | bs | rt,
             "SysPrepOrder": nv | bs | rt,
             "VendorKeys": bs | rt  # RO
         }
 
-        self.uefispec_ro_vars = ("HwErrRecSupport", "SetupMode", "SignatureSupport", "SecureBoot", "KEKDefault", "PKDefault", "dbDefault", "dbxDefault", "dbtDefault", "VendorKeys")
+        # <prefix>#### variables, matched only under EFI_GLOBAL_VARIABLE
+        self.uefispec_numbered_vars = {
+            "Boot": nv | bs | rt,
+            "Driver": nv | bs | rt,
+            "Key": nv | bs | rt,
+            "SysPrep": nv | bs | rt,
+            "PlatformRecovery": bs | rt,  # RO
+        }
+        self.uefispec_numbered_ro_vars = ("PlatformRecovery",)
+
+        self.uefispec_ro_vars = ("HwErrRecSupport", "SetupMode", "SignatureSupport", "SecureBoot", "KEKDefault", "PKDefault", "dbDefault", "dbrDefault", "dbxDefault", "dbtDefault", "VendorKeys")
         uefispec_rt_ro_vars = ("OsIndicationsSupported",)
 
         if not self.cs.os_helper.is_efi():
             self.uefispec_ro_vars += uefispec_rt_ro_vars
+
+    def _numbered_prefix(self, name: str, guid: str) -> Optional[str]:
+        match = NUMBERED_VAR_RE.fullmatch(name)
+        if match and str(guid).lower() == EFI_GLOBAL_VARIABLE_GUID:
+            return match.group(1)
+        return None
+
+    def get_spec_attrs(self, name: str, guid: str) -> Optional[int]:
+        if name in self.uefispec_vars:
+            return self.uefispec_vars[name]
+        prefix = self._numbered_prefix(name, guid)
+        return self.uefispec_numbered_vars[prefix] if prefix else None
+
+    def is_read_only(self, name: str, guid: str) -> bool:
+        return name in self.uefispec_ro_vars or self._numbered_prefix(name, guid) in self.uefispec_numbered_ro_vars
 
     def is_supported(self) -> bool:
         supported = self.cs.helper.EFI_supported()
@@ -131,7 +155,7 @@ class access_uefispec(BaseModule):
             self.logger.log("OS does not support UEFI Runtime API")
         return supported
 
-    def diff_var(self, data1: int, data2: int) -> bool:
+    def diff_var(self, data1: Optional[bytes], data2: Optional[bytes]) -> bool:
         if data1 is None or data2 is None:
             return data1 != data2
 
@@ -151,9 +175,9 @@ class access_uefispec(BaseModule):
         #origdata = _uefi.get_EFI_variable(name, guid)
         origdata = data
         datalen = len(bytearray(data))
-        baddata = 'Z' * datalen  # 0x5A is ASCII 'Z'
+        baddata = b'Z' * datalen
         if baddata == origdata:
-            baddata = 'A' * datalen  # in case we failed to restore previously
+            baddata = b'A' * datalen  # in case we failed to restore previously
         status = self._uefi.set_EFI_variable(name, guid, baddata, len(baddata), attrs)
         if status != StatusCode.EFI_SUCCESS:
             self.logger.log_good(f'Writing EFI variable {name} did not succeed.')
@@ -182,16 +206,14 @@ class access_uefispec(BaseModule):
 
         self.logger.log('[*] Testing UEFI variables ..')
         for name in vars.keys():
-            if name is None:
-                pass
-            if vars[name] is None:
-                pass
+            if name is None or vars[name] is None:
+                continue
 
             if len(vars[name]) > 1:
                 self.logger.log_important(f'Found two instances of the variable {name}.')
             for (off, buf, hdr, data, guid, attrs) in vars[name]:
                 self.logger.log(f'[*] Variable {name} ({get_attr_string(attrs)}) Guid {guid} Size {hex(len(data))} ')
-                perms = self.uefispec_vars.get(name)
+                perms = self.get_spec_attrs(name, guid)
                 if perms is not None:
                     if perms != attrs:
                         attr_diffs = (perms ^ attrs)
@@ -214,7 +236,7 @@ class access_uefispec(BaseModule):
 
                     self.logger.log(f"[*] Testing modification of {name} with attribute {str(attrs)}..")
 
-                    if name in self.uefispec_ro_vars:
+                    if self.is_read_only(name, guid):
                         if self.can_modify(name, guid, data, attrs):
                             ro_concern.append(name)
                             self.logger.log_bad(f"Variable {name} should be read only.")
