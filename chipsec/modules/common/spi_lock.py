@@ -43,7 +43,7 @@ Registers used:
 
 """
 
-from chipsec.library.exceptions import CSReadError, HALInitializationError, HALNotFoundError
+from chipsec.library.exceptions import ControlError, CSReadError, HALInitializationError, HALNotFoundError
 from chipsec.module_common import BaseModule, BIOS
 from chipsec.library.returncode import ModuleResult
 from typing import List
@@ -59,22 +59,27 @@ class spi_lock(BaseModule):
 
     def is_supported(self) -> bool:
         try:
-            self.instance = self.cs.hals.spi.instance
+            spi = self.cs.hals.spi
         except (HALNotFoundError, HALInitializationError, CSReadError) as err:
             self.logger.log_important(f'SPI HAL is not initialized ({err}). Skipping module.')
             return False
-        self.flockdn = self.cs.control.get_instance_by_name('FlashLockDown', self.instance)
-        if not self.flockdn:
-            self.logger.log_important('FlashLockDown control not defined for the selected SPI controller.  Skipping module.')
+        self.skipped_instances = spi.skipped_instances
+        self.controllers = []
+        for instance in spi.instances:
+            flockdn = self.cs.control.get_instance_by_name('FlashLockDown', instance)
+            if flockdn:
+                wrsdis = self.cs.control.get_instance_by_name('SpiWriteStatusDis', instance)
+                self.controllers.append((instance, flockdn, wrsdis))
+        if not self.controllers:
+            self.logger.log_important('FlashLockDown control not defined for any SPI controller.  Skipping module.')
             return False
-        self.wrsdis = self.cs.control.get_instance_by_name('SpiWriteStatusDis', self.instance)
         return True
 
-    def check_spi_lock(self) -> int:
+    def check_controller_lock(self, flockdn, wrsdis) -> int:
         res = ModuleResult.PASSED
-        if self.wrsdis:
-            wsrdis_value = self.wrsdis.read()
-            self.wrsdis.print()
+        if wrsdis:
+            wsrdis_value = wrsdis.read()
+            wrsdis.print()
             if wsrdis_value == 1:
                 self.logger.log_good('SPI write status disable set.')
             else:
@@ -82,30 +87,45 @@ class spi_lock(BaseModule):
                 self.result.setStatusBit(self.result.status.ACCESS_RW)
                 self.logger.log_bad('SPI write status disable not set.')
 
-        vlockdn_value = self.flockdn.read()
-        self.flockdn.print()
+        vlockdn_value = flockdn.read()
+        flockdn.print()
         if vlockdn_value == 1:
             self.logger.log_good('SPI Flash Controller configuration is locked')
         else:
             res = ModuleResult.FAILED
             self.result.setStatusBit(self.result.status.LOCKS)
             self.logger.log_bad('SPI Flash Controller configuration is not locked')
+        return res
+
+    def check_spi_lock(self) -> int:
+        res = ModuleResult.PASSED
+        for instance, flockdn, wrsdis in self.controllers:
+            self.logger.log(f'[*] SPI controller: {instance}')
+            try:
+                if self.check_controller_lock(flockdn, wrsdis) == ModuleResult.FAILED:
+                    res = ModuleResult.FAILED
+            except (CSReadError, ControlError) as err:
+                self.logger.log_warning(f'Unable to read register: {err}')
+                self.result.setStatusBit(self.result.status.VERIFY)
+                if res == ModuleResult.PASSED:
+                    res = ModuleResult.WARNING
+
+        for instance, reason in self.skipped_instances:
+            self.logger.log_warning(f'SPI controller [{instance}] was not checked: {reason}')
+        if self.skipped_instances and res == ModuleResult.PASSED:
+            self.result.setStatusBit(self.result.status.VERIFY)
+            res = ModuleResult.WARNING
 
         if res == ModuleResult.FAILED:
             self.logger.log_failed('SPI Flash Controller not locked correctly.')
         elif res == ModuleResult.PASSED:
             self.logger.log_passed('SPI Flash Controller locked correctly.')
         else:
-            self.logger.log_warning('Unable to determine if SPI Flash Controller is locked correctly.')
+            self.logger.log_warning('Unable to determine if all SPI Flash Controllers are locked correctly.')
 
         return self.result.getReturnCode(res)
 
     def run(self, module_argv: List[str]) -> int:
         self.logger.start_test('SPI Flash Controller Configuration Locks')
-        try:
-            self.res = self.check_spi_lock()
-        except CSReadError as err:
-            self.logger.log_warning(f'Unable to read register: {err}')
-            self.result.setStatusBit(self.result.status.VERIFY)
-            self.res = self.result.getReturnCode(ModuleResult.WARNING)
+        self.res = self.check_spi_lock()
         return self.res
