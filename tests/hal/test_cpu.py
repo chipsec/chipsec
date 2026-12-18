@@ -22,6 +22,7 @@
 import unittest
 from unittest.mock import patch, Mock, MagicMock, call
 from chipsec.hal.intel.cpu import CPU
+from chipsec.library.acpi_tables import ACPI_TABLE_APIC_PROCESSOR_LAPIC
 
 
 class TestHalCpu(unittest.TestCase):
@@ -354,6 +355,36 @@ class TestHalCpu(unittest.TestCase):
         mock_self.read_cr.side_effect = [0, 1, 2, 3]
         CPU.dump_page_tables_all(mock_self)
         self.assertEqual(mock_self.dump_page_tables.call_count, threads)
+
+
+# APIC (MADT) Processor Local APIC counting
+def make_madt(*structs):
+    return [(None, Mock(apic_structs=list(structs)), None, None)]
+
+
+def lapic(proc_id, apic_id, flags=1):
+    return ACPI_TABLE_APIC_PROCESSOR_LAPIC(0x00, 8, proc_id, apic_id, flags)
+
+
+class TestHalCpuApicTable(unittest.TestCase):
+    def make_cpu(self, madt):
+        mock_cs = MagicMock()
+        mock_cs.hals.acpi.get_parse_ACPI_table.return_value = madt
+        return CPU(mock_cs)
+
+    def test_counts_enabled_unique_local_apics(self):
+        madt = make_madt(lapic(0, 0), lapic(1, 2), lapic(2, 4), lapic(3, 6))
+        self.assertEqual(self.make_cpu(madt).get_number_threads_from_APIC_table(), 4)
+
+    def test_ignores_disabled_duplicate_and_non_lapic_entries(self):
+        ioapic = Mock(Type=0x01)
+        madt = make_madt(lapic(0, 0), lapic(1, 0), lapic(2, 2, flags=0), ioapic, lapic(3, 4))
+        self.assertEqual(self.make_cpu(madt).get_number_threads_from_APIC_table(), 2)
+
+    def test_sockets_from_apic_table(self):
+        cpu = self.make_cpu(make_madt(*[lapic(i, i) for i in range(8)]))
+        cpu.helper.cpuid.return_value = (0, 4, 0, 0)
+        self.assertEqual(cpu.get_number_sockets_from_APIC_table(), 2)
 
 
 if __name__ == '__main__':
