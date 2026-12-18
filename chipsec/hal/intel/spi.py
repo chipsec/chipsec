@@ -51,7 +51,7 @@ from chipsec.library.file import write_file, read_file
 from chipsec.library.logger import print_buffer_bytes
 from chipsec.hal import hal_base
 from chipsec.library.spi_jedec_ids import JEDEC_ID
-from chipsec.library.exceptions import CSReadError, SpiRuntimeError, HALInitializationError
+from chipsec.library.exceptions import CSConfigError, CSReadError, SpiRuntimeError, HALInitializationError
 from chipsec.library.intel.spi import SPI_REGION, SPI_FLA_SHIFT, SPI_FLA_PAGE_MASK, SPI_REGION_NAMES, SPI_REGION_tuple, print_SPI_Flash_Regions
 
 SPI_READ_WRITE_MAX_DBC = 64
@@ -113,18 +113,22 @@ class SPI(hal_base.HALBase):
         self.mmio = cs.hals.mmio
         self.device_found = False
         self.spi_base = 0
+        self.instances: List['PCIObj'] = []
+        self.skipped_instances: List[Tuple['PCIObj', str]] = []
         self.devices = cs.device.get_list_by_name('8086.SPI')
         for device in reversed(self.devices):
             for instance in device.instances.values():
                 try:
-                    self.set_instance(instance)
-                except (CSReadError, HALInitializationError):
+                    if self.device_found:
+                        self._probe_instance(instance)
+                    else:
+                        self.set_instance(instance)
+                except (CSReadError, CSConfigError, HALInitializationError) as err:
+                    self.logger.log_hal(f'[spi] Skipping SPI controller [{instance}]: {err}')
+                    self.skipped_instances.append((instance, str(err)))
                     continue
+                self.instances.append(instance)
                 self.device_found = True
-                break
-            else:
-                continue
-            break
         if not self.device_found:
             raise HALInitializationError("No SPI device found. Be sure to have it defined in the platform configuration XML file.")
         # self.rcba_spi_base = self.get_SPI_MMIO_base()
@@ -182,6 +186,14 @@ class SPI(hal_base.HALBase):
         self.instance = instance
         self.spi_base = 0
         self.get_registers()
+
+    def _probe_instance(self, instance: 'PCIObj') -> None:
+        # Same checks as get_registers() without changing the selected instance.
+        hsfs = self.cs.register.get_instance_by_name('8086.SPI.SPIBAR.HSFS', instance)
+        if type(hsfs) is NullRegister:
+            raise HALInitializationError(f"Missing SPIBAR registers [{hsfs.name}].")
+        if is_all_ones(hsfs.read(), hsfs.size):
+            raise CSReadError(f"SPI device [{instance}] does not appear to be flash backed.")
 
     def get_SPI_MMIO_base(self) -> int:
         if self.spi_base != 0:
