@@ -150,6 +150,33 @@ class TestParseSpiFlashDescriptor(unittest.TestCase):
         self.assertEqual(self.access_row(lines, 3, 'GBe'), ['R', 'R', 'RW'])
         self.assertEqual(self.access_row(lines, 4, 'Platform Data'), ['', '', ''])
 
+    def test_str_input_rejected(self):
+        hal = make_hal()
+        hal.parse_spi_flash_descriptor(build_descriptor().decode('latin-1'))
+        hal.logger.log_error.assert_called_once()
+        hal.logger.log.assert_not_called()
+
+    def test_bytearray_input_accepted(self):
+        hal = make_hal()
+        hal.parse_spi_flash_descriptor(bytearray(build_descriptor()))
+        hal.logger.log_error.assert_not_called()
+        self.assertIn('  Number of Masters           : 3', logged_lines(hal))
+
+    def test_reserved_dump_has_all_16_bytes(self):
+        fd = bytearray(build_descriptor())
+        fd[0:0x10] = bytes(range(0x10))
+        hal = make_hal()
+        hal.parse_spi_flash_descriptor(bytes(fd))
+        self.assertIn('+ 0x0000 Reserved : 0x000102030405060708090A0B0C0D0E0F', logged_lines(hal))
+
+    def test_non_4kb_descriptor_region_skips_regions_but_decodes_masters(self):
+        hal = make_hal()
+        hal.parse_spi_flash_descriptor(build_descriptor(fd_limit_4k=1))
+        hal.logger.log_warning.assert_called_once()
+        lines = logged_lines(hal)
+        self.assertEqual(self.access_row(lines, 1, 'BIOS'), ['RW', '', ''])
+        self.assertIn('# END OF SPI FLASH DESCRIPTOR', lines)
+
 
 if __name__ == '__main__':
     unittest.main()
