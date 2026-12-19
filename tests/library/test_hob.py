@@ -19,12 +19,12 @@ import struct
 import unittest
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 from uuid import UUID
 
 from chipsec.cfg.parsers.hob_parser import HOBParser, HOBCommands
 from chipsec.hal.common.hob import HOB
-from chipsec.library.exceptions import PhysicalMemoryAccessError
+from chipsec.library.exceptions import PhysicalMemoryAccessError, PlatformConfigError
 from chipsec.library.register import ObjList
 from chipsec.library.uefi.hob import (
     parse_phit,
@@ -378,6 +378,198 @@ class TestReadHobList(unittest.TestCase):
                 hal.cs.hals.memory.read_physical_mem.side_effect = error
                 self.assertEqual(hal.read_HOB_list(), (False, b''))
                 hal.logger.log_hal.assert_called_once()
+
+
+# HOB HAL: locating the list, publishing decoded registers, and lookups
+OWNER_GUID = 'DEADBEEF-0000-1111-2222-333344445555'
+EXT_GUID = 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE'
+
+
+def _guid_ext(guid, payload=b'\x01\x02'):
+    body = struct.pack('<16s', UUID(guid).bytes_le) + payload
+    return _hdr(EFI_HOB_TYPE_GUID_EXTENSION, EFI_HOB_GENERIC_HEADER_SIZE + len(body)) + body
+
+
+def _lookup_hal():
+    buf = (_phit(0) + _fv(0xDEAD0000, 0x40000) + _resource(OWNER_GUID, 0, 0x3C07, 0, 0xA0000)
+           + _guid_ext(EXT_GUID) + _end())
+    hal = HOB.__new__(HOB)
+    hal.found = True
+    hal.complete = True
+    hal.hob_pa = BASE
+    hal.logger = MagicMock()
+    hal.definitions = HOBCommands(SimpleNamespace())
+    hal.hobs = parse_hob_list(buf, BASE)
+    return hal
+
+
+def _logged(hal):
+    return [c[0][0] for c in hal.logger.log.call_args_list]
+
+
+class TestHobHalLocate(unittest.TestCase):
+
+    def _hal(self, found=True, vendor_tables=None):
+        hal = HOB.__new__(HOB)
+        hal.logger = MagicMock()
+        hal.cs = MagicMock()
+        ect = SimpleNamespace(VendorTables=vendor_tables or {}) if found else None
+        hal.cs.hals.uefi.find_EFI_Configuration_Table.return_value = (found, 0, ect, b'')
+        return hal
+
+    def test_init_without_configuration_table(self):
+        cs = MagicMock()
+        cs.Cfg = SimpleNamespace()
+        cs.hals.uefi.find_EFI_Configuration_Table.return_value = (False, 0, None, b'')
+        hal = HOB(cs)
+        self.assertEqual((hal.found, hal.hob_pa, hal.hobs, hal.complete), (False, 0, [], False))
+
+    def test_configuration_table_missing(self):
+        hal = self._hal(found=False)
+        self.assertFalse(hal.find_HOB_list())
+        self.assertEqual(hal.hob_pa, 0)
+
+    def test_hob_list_guid_missing(self):
+        hal = self._hal(vendor_tables={'8868E871-E4F1-11D3-BC22-0080C73C8881': 0x1000})
+        self.assertFalse(hal.find_HOB_list())
+        self.assertEqual(hal.hob_pa, 0)
+
+    def test_hob_list_found(self):
+        hal = self._hal(vendor_tables={EFI_HOB_LIST_GUID: BASE})
+        self.assertTrue(hal.find_HOB_list())
+        self.assertEqual(hal.hob_pa, BASE)
+
+    def test_read_when_not_found(self):
+        hal = self._hal(found=False)
+        self.assertEqual(hal.read_HOB_list(), (False, b''))
+        hal.cs.hals.memory.read_physical_mem.assert_not_called()
+
+    def test_read_rejects_list_without_phit(self):
+        hal = self._hal(vendor_tables={EFI_HOB_LIST_GUID: BASE})
+        hal.cs.hals.memory.read_physical_mem.return_value = (_fv(0x1000, 0x2000) + _end()).ljust(0x38, b'\x00')
+        self.assertEqual(hal.read_HOB_list(), (False, b''))
+        hal.logger.log_error.assert_called_once()
+
+    def test_unterminated_list_is_flagged_incomplete(self):
+        hal = HOB.__new__(HOB)
+        hal.hob_pa = BASE
+        hal.definitions = None
+        hal.logger = MagicMock()
+        hal.read_HOB_list = MagicMock(return_value=(True, _phit(0) + _fv(0x1000, 0x2000)))
+        hal._publish_decoded_registers = MagicMock()
+        found, _, hobs = hal.get_HOB_list()
+        self.assertTrue(found)
+        self.assertFalse(hal.complete)
+        self.assertEqual(len(hobs), 2)
+        hal.logger.log_hal.assert_called_once_with(
+            '[hob] HOB list did not terminate with an END_OF_HOB_LIST HOB (possibly truncated)')
+
+
+class TestHobHalPublish(unittest.TestCase):
+
+    def test_first_decoded_hob_replaces_placeholder(self):
+        hal = TestHobHalContract._hal_with_registers(self)
+        hal.cs = MagicMock()
+        hal._publish_decoded_registers()
+        regs = [hob.register for hob in hal.hobs if hob.register is not None]
+        self.assertEqual([reg.instance for reg in regs], [None, 1])
+        vendor = hal.cs.Cfg.platform.get_vendor
+        vendor.assert_called_with('8086')
+        vendor.return_value.get_ip.assert_called_with('HOB')
+        self.assertEqual(vendor.return_value.get_ip.return_value.add_register.call_args_list,
+                         [call('T', [regs[0]]), call('T', [regs[1]])])
+
+    def test_missing_vendor_is_logged(self):
+        hal = TestHobHalContract._hal_with_registers(self)
+        hal.cs = MagicMock()
+        hal.cs.Cfg.platform.get_vendor.side_effect = PlatformConfigError('no vendor')
+        hal._publish_decoded_registers()
+        self.assertEqual(hal.logger.log_hal.call_count, 2)
+        hal.logger.log_hal.assert_called_with('[hob] Could not publish T under 8086.HOB')
+
+
+class TestHobHalLookups(unittest.TestCase):
+
+    def test_filter_by_type(self):
+        hobs = _lookup_hal().filter_HOBs(EFI_HOB_TYPE_FV)
+        self.assertEqual([h.fields['BaseAddress'] for h in hobs], [0xDEAD0000])
+
+    def test_filter_by_partial_guid_is_case_insensitive(self):
+        hal = _lookup_hal()
+        self.assertEqual([h.HobType for h in hal.filter_HOBs(guid='{deadbeef')], [EFI_HOB_TYPE_RESOURCE_DESCRIPTOR])
+        self.assertEqual([h.HobType for h in hal.filter_HOBs(guid=' eeeeeeeeeeee} ')], [EFI_HOB_TYPE_GUID_EXTENSION])
+        self.assertEqual(hal.filter_HOBs(EFI_HOB_TYPE_FV, 'DEADBEEF'), [])
+
+    def test_no_filter_returns_every_hob(self):
+        hal = _lookup_hal()
+        self.assertEqual(hal.filter_HOBs(), hal.hobs)
+
+    def test_lookups_when_not_found(self):
+        hal = _lookup_hal()
+        hal.found = False
+        self.assertEqual(hal.filter_HOBs(), [])
+        self.assertEqual(hal.search_HOBs_by_type(EFI_HOB_TYPE_FV), [])
+        self.assertEqual(hal.search_guid_ext_HOBs(EXT_GUID), [])
+
+    def test_search_by_type(self):
+        self.assertEqual(len(_lookup_hal().search_HOBs_by_type(EFI_HOB_TYPE_END_OF_HOB_LIST)), 1)
+
+    def test_search_guid_ext_is_exact(self):
+        hal = _lookup_hal()
+        self.assertEqual(len(hal.search_guid_ext_HOBs(EXT_GUID)), 1)
+        self.assertEqual(hal.search_guid_ext_HOBs(EXT_GUID.lower()), [])
+        self.assertEqual(hal.search_guid_ext_HOBs(OWNER_GUID), [])
+
+    def test_dump_not_found(self):
+        hal = _lookup_hal()
+        hal.found = False
+        hal.dump_HOB_list()
+        self.assertEqual(_logged(hal), ['[hob] HOB list not found'])
+
+    def test_dump_all(self):
+        hal = _lookup_hal()
+        hal.dump_HOB_list()
+        out = _logged(hal)
+        self.assertEqual(out[0], f'[hob] HOB list at 0x{BASE:016X} (5 HOBs, complete):')
+        self.assertEqual(len(out), 6)
+
+    def test_dump_filtered_and_incomplete(self):
+        hal = _lookup_hal()
+        hal.complete = False
+        hal.dump_HOB_list(EFI_HOB_TYPE_RESOURCE_DESCRIPTOR, 'deadbeef')
+        out = _logged(hal)
+        self.assertEqual(out[0], f'[hob] HOB list at 0x{BASE:016X} (5 HOBs, INCOMPLETE) matching type=0x0003, guid~deadbeef:')
+        self.assertEqual(len(out), 2)
+
+
+class TestHobHalDefinitions(unittest.TestCase):
+
+    def test_get_definition_by_name_or_guid(self):
+        hal = TestHobHalContract._hal_with_registers(self)
+        self.assertEqual(hal.get_HOB_definition('t').name, 'T')
+        self.assertEqual(hal.get_HOB_definition('{11111111-2222-3333-4444-555555555555}').name, 'T')
+        self.assertIsNone(hal.get_HOB_definition('NOPE'))
+
+    def test_decode_hob(self):
+        hal = TestHobHalContract._hal_with_registers(self)
+        decoded = hal.decode_HOB(hal.hobs[1])
+        self.assertEqual((decoded['A'], decoded['B']), (0xAAAA, 7))
+        self.assertIsNone(hal.decode_HOB(hal.hobs[-1]))
+
+    def test_decode_by_name(self):
+        hal = TestHobHalContract._hal_with_registers(self)
+        self.assertEqual([d['B'] for d in hal.decode_HOBs_by_name('HOB.T')], [5, 7])
+        hal.logger.log_hal.assert_not_called()
+
+    def test_decode_by_unknown_name(self):
+        hal = TestHobHalContract._hal_with_registers(self)
+        self.assertEqual(hal.decode_HOBs_by_name('8086.HOB.NOPE'), [])
+        hal.logger.log_hal.assert_called_once_with('[hob] No HOB definition declared for 8086.HOB.NOPE')
+
+    def test_list_by_name_checks_vendor(self):
+        hal = TestHobHalContract._hal_with_registers(self)
+        self.assertEqual(len(hal.get_list_by_name('8086.HOB.T')), 2)
+        self.assertEqual(len(hal.get_list_by_name('1022.HOB.T')), 0)
 
 
 if __name__ == '__main__':
