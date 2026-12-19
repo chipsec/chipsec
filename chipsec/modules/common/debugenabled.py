@@ -62,13 +62,15 @@ class debugenabled(BaseModule):
         self.is_enable_set = False
         self.is_debug_set = False
         self.is_lock_set = True
+        self.sdbg_supported = True
 
     def is_supported(self) -> bool:
         # Use CPUID Function 1 to determine if the IA32_DEBUG_INTERFACE MSR is supported.
         # See IA32 SDM CPUID Instruction for details.  (SDBG ECX bit 11)
         (_, _, ecx, _) = self.cs.hals.cpu.cpuid(1, 0)
-        supported = (ecx & BIT11) != 0
-        if not supported and not self.cs.register.is_defined('ECTRL'):
+        self.sdbg_supported = (ecx & BIT11) != 0
+        supported = self.sdbg_supported or self.cs.register.is_defined('ECTRL')
+        if not supported:
             self.logger.log_important('CPU Debug features are not supported on this platform.  Skipping module.')
         return supported
 
@@ -83,7 +85,7 @@ class debugenabled(BaseModule):
         ectrl.read_and_verbose_print()
 
         if ectrl.is_all_field_value(ectrl[0].get_field('ENABLE'), 'ENABLE'):
-            self.logger.log_good('CPU debug enable is set consistently')
+            self.logger.log_good('DCI debug enable is set consistently')
         if ectrl.is_any_field_value(1, "ENABLE"):
             self.logger.log_bad('DCI Debug is enabled')
             TestFail = ModuleResult.FAILED
@@ -130,7 +132,11 @@ class debugenabled(BaseModule):
     def run(self, module_argv: List[str]) -> int:
         self.logger.start_test('Debug features test')
 
-        cpu_debug_test_fail = self.check_cpu_debug_enable()
+        cpu_debug_test_fail = ModuleResult.PASSED
+        if self.sdbg_supported:
+            cpu_debug_test_fail = self.check_cpu_debug_enable()
+        else:
+            self.logger.log_important('IA32_DEBUG_INTERFACE MSR is not supported (CPUID.1:ECX.SDBG = 0). Skipping CPU debug check.')
 
         dci_test_fail = ModuleResult.PASSED
         if self.cs.register.is_defined('ECTRL'):

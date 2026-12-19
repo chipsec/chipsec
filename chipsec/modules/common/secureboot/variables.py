@@ -81,7 +81,9 @@ class variables(BaseModule):
 
         baddata = (data[0] ^ 0xFF).to_bytes(1, 'little') + data[1:]
         status = self._uefi.set_EFI_variable(name, guid, baddata)
-        if StatusCode.EFI_SUCCESS != status:
+        if status is None:
+            self.logger.log(f'    < Modification of {name} returned no status')
+        elif StatusCode.EFI_SUCCESS != status:
             self.logger.log(f'    < Modification of {name} returned error 0x{status:X}')
         else:
             self.logger.log(f'    < Modification of {name} returned success')
@@ -128,7 +130,7 @@ class variables(BaseModule):
                     if EFI_VAR_NAME_SecureBoot == name:
                         is_secureboot_enabled = (data is not None) and (len(data) == 1) and (ord(data) == 0x1)
 
-                    if name in SECURE_BOOT_KEY_VARIABLES:
+                    if name in SECURE_BOOT_KEY_VARIABLES + SECURE_BOOT_OPTIONAL_VARIABLES:
                         if IS_VARIABLE_ATTRIBUTE(attrs, EFI_VARIABLE_AUTHENTICATED_WRITE_ACCESS):
                             self.logger.log_good(f'Variable {guid}:{name} is authenticated (AUTHENTICATED_WRITE_ACCESS)')
                         elif IS_VARIABLE_ATTRIBUTE(attrs, EFI_VARIABLE_TIME_BASED_AUTHENTICATED_WRITE_ACCESS):
@@ -152,7 +154,7 @@ class variables(BaseModule):
         prefix = 'en' if is_secureboot_enabled else 'dis'
         self.logger.log(f'[*] Secure Boot appears to be {prefix}abled')
 
-        if len(SECURE_BOOT_VARIABLES) == not_found:
+        if len(SECURE_BOOT_VARIABLES) - len(SECURE_BOOT_OPTIONAL_VARIABLES) == not_found:
             self.logger.log_warning('None of required Secure Boot variables found.')
             self.logger.log_important('If Secure Boot is enabled, this could be a problem.')
             self.result.setStatusBit(self.result.status.VERIFY)
