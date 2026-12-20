@@ -58,6 +58,10 @@ GPP_B13 = 1 << 13
 SPT_H_PADCFGLOCK_GPP_B = 0xFDAF0098
 SPT_H_PADCFGLOCKTX_GPP_B = 0xFDAF009C
 
+# SBREG_BAR (0xFD000000) + (port 0x6E << 16) + PADCFGLOCK/PADCFGLOCKTX offset (JSL PCH)
+JSL_PADCFGLOCK_GPP_B = 0xFD6E0090
+JSL_PADCFGLOCKTX_GPP_B = 0xFD6E0094
+
 
 class AdlPHelper(mock_helper.TestHelper):
     """ADL-P/H host bridge (0x4621) with an ADL-P 600 Series PCH (0x5182)."""
@@ -506,6 +510,65 @@ class TestPltrstGpioLockSptH(unittest.TestCase):
         self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
         self.assertIn(SPT_H_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
         self.assertIn(SPT_H_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
+
+    def test_fails_when_unlocked(self) -> None:
+        self.assertEqual(self._run(0, 0), ExitCode.FAIL)
+
+
+class JslHelper(mock_helper.TestHelper):
+    """ADL-P host bridge (0x4621, recognized CPU) with a JSL PCH (0x4D87).
+
+    Uses ADL-P CPU ID so chipsec2 loads a known CPU config while PCH
+    auto-detection selects PCH_JSL by DID 0x4D87.
+    """
+
+    def __init__(self, mmio: Dict[int, int]) -> None:
+        super().__init__()
+        self.mmio = mmio
+        self.mmio_reads: List[int] = []
+
+    def read_pci_reg(self, bus: int, device: int, function: int, address: int, size: int) -> int:
+        if (bus, device, function) == (0, 0, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0x46218086
+        if (bus, device, function) == (0, 0x1f, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0x4D878086
+        return super().read_pci_reg(bus, device, function, address, size)
+
+    def read_mmio_reg(self, phys_address: int, size: int) -> int:
+        self.mmio_reads.append(phys_address)
+        return self.mmio.get(phys_address, 0xFFFFFFFF)
+
+
+class TestPltrstGpioLockJsl(unittest.TestCase):
+    def setUp(self) -> None:
+        chipset._chipset = None
+        patcher = patch.object(Module, 'update_module_ids_file')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        chipset._chipset = None
+
+    def _run(self, padcfglock: int, padcfglocktx: int) -> int:
+        args = ['-m', 'common.pltrst_gpio_lock']
+        csm = chipsec_main.ChipsecMain(chipsec_main.parse_args(args), args)
+        self.helper = JslHelper({JSL_PADCFGLOCK_GPP_B: padcfglock,
+                                 JSL_PADCFGLOCKTX_GPP_B: padcfglocktx})
+        csm._helper = self.helper
+        return csm.main()
+
+    def test_passes_when_both_locks_set(self) -> None:
+        self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
+        self.assertIn(JSL_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
+        self.assertIn(JSL_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
 
     def test_fails_when_unlocked(self) -> None:
         self.assertEqual(self._run(0, 0), ExitCode.FAIL)
