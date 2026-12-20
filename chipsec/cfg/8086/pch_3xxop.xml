@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<configuration platform="PCH_3XXOP">
+<!--
+XML configuration file for 300 Series On-Package PCH (CNP-LP)
+-->
+<!--
+CHIPSEC: Platform Security Assessment Framework
+Copyright (c) 2026, Intel Corporation
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; Version 2.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+Contact information:
+chipsec@intel.com
+-->
+
+  <!-- #################################### -->
+  <!--                                      -->
+  <!-- Information                          -->
+  <!--                                      -->
+  <!-- #################################### -->
+  <info>
+    <sku did="0x9D84" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D85" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D86" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D87" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D88" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D89" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D8A" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D8B" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D8C" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D8D" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D8E" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+    <sku did="0x9D8F" name="3xxOP" code="PCH_3XXOP" longname="Intel 300 Series On-Package PCH (CNP-LP)"/>
+  </info>
+
+  <!-- #################################### -->
+  <!--                                      -->
+  <!-- Integrated devices                   -->
+  <!--                                      -->
+  <!-- #################################### -->
+  <pci>
+    <device name="P2SBC" bus="0" dev="0x1F" fun="1" config="P2SB.p2sbc1.xml">
+      <subcomponent type="mmiobar" name="SBREGBAR" register="SBREG_BAR" base_field="RBA" size="0x1000000" fixed_address="0xFD000000" desc="Sideband Register Access BAR"/>
+    </device>
+  </pci>
+
+  <mm_msgbus>
+    <definition name="GPIO_COM0" port="0x6E" config="GPIO.pltrst_gpio-pch3xxop.xml"/>
+  </mm_msgbus>
+
+</configuration>

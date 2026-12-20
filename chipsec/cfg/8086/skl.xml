@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<configuration platform="SKL" req_pch="True">
+<!--
+XML configuration file for Skylake based platforms
+-->
+<!--
+CHIPSEC: Platform Security Assessment Framework
+Copyright (c) 2026, Intel Corporation
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; Version 2.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+Contact information:
+chipsec@intel.com
+-->
+
+  <!-- #################################### -->
+  <!--                                      -->
+  <!-- Information                          -->
+  <!--                                      -->
+  <!-- #################################### -->
+  <info family="core" detection_value="0x506e0-0x506ef">
+    <sku did="0x1904" name="Skylake" code="SKL" longname="Mobile 6th Generation Core Processor (Skylake U)"/>
+    <sku did="0x190C" name="Skylake" code="SKL" longname="Mobile 6th Generation Core Processor (Skylake Y)"/>
+    <sku did="0x1900" name="Skylake" code="SKL" longname="Mobile 6th Generation Core Processor Dual Core (Skylake H)"/>
+    <sku did="0x1910" name="Skylake" code="SKL" longname="Mobile 6th Generation Core Processor Quad Core (Skylake H)"/>
+    <sku did="0x190F" name="Skylake" code="SKL" longname="Desktop 6th Generation Core Processor Dual Core (Skylake CPU / Sunrise Point PCH)"/>
+    <sku did="0x191F" name="Skylake" code="SKL" longname="Desktop 6th Generation Core Processor Quad Core (Skylake CPU / Sunrise Point PCH)"/>
+    <sku did="0x1918" name="Skylake Server" code="SKL" longname="Intel Xeon Processor E3 v5 (Skylake CPU / Sunrise Point PCH)"/>
+  </info>
+
+</configuration>

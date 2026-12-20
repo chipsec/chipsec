@@ -32,6 +32,7 @@ chipsec@intel.com
   <info>
     <sku did="0xA082" name="5xx" code="PCH_5XXLP" longname="Premium UP3" />
     <sku did="0xA087" name="5xx" code="PCH_5XXLP" longname="Premium UP4" />
+    <sku did="0xA083-0xA086,0xA088-0xA08F" name="5xx" code="PCH_5XXLP" longname="Intel TGL (500) PCH-LP" />
   </info>
 
   <!-- #################################### -->
