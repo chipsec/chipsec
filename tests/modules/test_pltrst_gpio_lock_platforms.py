@@ -49,6 +49,9 @@ CML_H_PADCFGLOCKTX_GPP_B = 0xFD6E008C
 # SBREG_BAR (0xFD000000) + (port 0x6E << 16) + PADCFGLOCK/PADCFGLOCKTX offset (CNP-LP / 300 Series On-Package PCH)
 CNP_LP_PADCFGLOCK_GPP_B = 0xFD6E0088
 CNP_LP_PADCFGLOCKTX_GPP_B = 0xFD6E008C
+# SBREG_BAR (0xFD000000) + (port 0x6E << 16) + PADCFGLOCK/PADCFGLOCKTX offset (CFL S/H / 300 Series PCH-H)
+CFL_H_PADCFGLOCK_GPP_B = 0xFD6E0088
+CFL_H_PADCFGLOCKTX_GPP_B = 0xFD6E008C
 GPP_B13 = 1 << 13
 
 
@@ -380,6 +383,65 @@ class TestPltrstGpioLockCnpLp(unittest.TestCase):
         self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
         self.assertIn(CNP_LP_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
         self.assertIn(CNP_LP_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
+
+    def test_fails_when_unlocked(self) -> None:
+        self.assertEqual(self._run(0, 0), ExitCode.FAIL)
+
+
+class CflHHelper(mock_helper.TestHelper):
+    """ADL-P host bridge (0x4621, recognized CPU) with a CFL S/H 300 Series PCH (0xA306).
+
+    Uses ADL-P CPU ID so chipsec2 loads a known CPU config while PCH
+    auto-detection selects PCH_3XX by DID 0xA306.
+    """
+
+    def __init__(self, mmio: Dict[int, int]) -> None:
+        super().__init__()
+        self.mmio = mmio
+        self.mmio_reads: List[int] = []
+
+    def read_pci_reg(self, bus: int, device: int, function: int, address: int, size: int) -> int:
+        if (bus, device, function) == (0, 0, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0x46218086
+        if (bus, device, function) == (0, 0x1f, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0xA3068086
+        return super().read_pci_reg(bus, device, function, address, size)
+
+    def read_mmio_reg(self, phys_address: int, size: int) -> int:
+        self.mmio_reads.append(phys_address)
+        return self.mmio.get(phys_address, 0xFFFFFFFF)
+
+
+class TestPltrstGpioLockCflH(unittest.TestCase):
+    def setUp(self) -> None:
+        chipset._chipset = None
+        patcher = patch.object(Module, 'update_module_ids_file')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        chipset._chipset = None
+
+    def _run(self, padcfglock: int, padcfglocktx: int) -> int:
+        args = ['-m', 'common.pltrst_gpio_lock']
+        csm = chipsec_main.ChipsecMain(chipsec_main.parse_args(args), args)
+        self.helper = CflHHelper({CFL_H_PADCFGLOCK_GPP_B: padcfglock,
+                                  CFL_H_PADCFGLOCKTX_GPP_B: padcfglocktx})
+        csm._helper = self.helper
+        return csm.main()
+
+    def test_passes_when_both_locks_set(self) -> None:
+        self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
+        self.assertIn(CFL_H_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
+        self.assertIn(CFL_H_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
 
     def test_fails_when_unlocked(self) -> None:
         self.assertEqual(self._run(0, 0), ExitCode.FAIL)
