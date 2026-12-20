@@ -85,6 +85,9 @@ GLK_PLTRST = 1 << 22
 # SBREG_BAR (0xE0000000) + (port 0x6D << 16) + PADCFGLOCK/PADCFGLOCKTX offset (ADL-S/RPL-S / 700 Series PCH)
 ADL_S_PADCFGLOCK_GPP_B = 0xE06D0110
 ADL_S_PADCFGLOCKTX_GPP_B = 0xE06D0114
+# SBREG_BAR (0xE0000000) + (port 0x6D << 16) + PADCFGLOCK/PADCFGLOCKTX offset (ARL-S PCH, PoC a29f5bd)
+ARL_S_PADCFGLOCK_GPP_B = 0xE06D0120
+ARL_S_PADCFGLOCKTX_GPP_B = 0xE06D0124
 
 
 class AdlPHelper(mock_helper.TestHelper):
@@ -980,6 +983,61 @@ class TestPltrstGpioLockAdlS(unittest.TestCase):
         self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
         self.assertIn(ADL_S_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
         self.assertIn(ADL_S_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
+
+    def test_fails_when_unlocked(self) -> None:
+        self.assertEqual(self._run(0, 0), ExitCode.FAIL)
+
+
+class ArlSHelper(mock_helper.TestHelper):
+    """ADL-P host bridge (0x4621) with an ARL-S PCH (0x7E20)."""
+
+    def __init__(self, mmio: Dict[int, int]) -> None:
+        super().__init__()
+        self.mmio = mmio
+        self.mmio_reads: List[int] = []
+
+    def read_pci_reg(self, bus: int, device: int, function: int, address: int, size: int) -> int:
+        if (bus, device, function) == (0, 0, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0x46218086
+        if (bus, device, function) == (0, 0x1f, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0x7E208086
+        return super().read_pci_reg(bus, device, function, address, size)
+
+    def read_mmio_reg(self, phys_address: int, size: int) -> int:
+        self.mmio_reads.append(phys_address)
+        return self.mmio.get(phys_address, 0xFFFFFFFF)
+
+
+class TestPltrstGpioLockArlS(unittest.TestCase):
+    def setUp(self) -> None:
+        chipset._chipset = None
+        patcher = patch.object(Module, 'update_module_ids_file')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        chipset._chipset = None
+
+    def _run(self, padcfglock: int, padcfglocktx: int) -> int:
+        args = ['-m', 'common.pltrst_gpio_lock']
+        csm = chipsec_main.ChipsecMain(chipsec_main.parse_args(args), args)
+        self.helper = ArlSHelper({ARL_S_PADCFGLOCK_GPP_B: padcfglock,
+                                  ARL_S_PADCFGLOCKTX_GPP_B: padcfglocktx})
+        csm._helper = self.helper
+        return csm.main()
+
+    def test_passes_when_both_locks_set(self) -> None:
+        self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
+        self.assertIn(ARL_S_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
+        self.assertIn(ARL_S_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
 
     def test_fails_when_unlocked(self) -> None:
         self.assertEqual(self._run(0, 0), ExitCode.FAIL)
