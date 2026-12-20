@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<configuration platform="PCH_1XX">
+<!--
+XML configuration file for 100/200 Series (SPT-H / KBP-H, Sunrise Point / Kaby Point) PCH
+-->
+<!--
+CHIPSEC: Platform Security Assessment Framework
+Copyright (c) 2026, Intel Corporation
+
+This program is free software; you can redistribute it and/or
+modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation; Version 2.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+
+Contact information:
+chipsec@intel.com
+-->
+
+  <!-- #################################### -->
+  <!--                                      -->
+  <!-- Information                          -->
+  <!--                                      -->
+  <!-- #################################### -->
+  <info>
+    <sku did="0xA143" name="1xx" code="PCH_1XX" longname="Intel H110 (100 series) PCH"/>
+    <sku did="0xA144" name="1xx" code="PCH_1XX" longname="Intel H170 (100 series) PCH"/>
+    <sku did="0xA145" name="1xx" code="PCH_1XX" longname="Intel Z170 (100 series) PCH"/>
+    <sku did="0xA146" name="1xx" code="PCH_1XX" longname="Intel Q170 (100 series) PCH"/>
+    <sku did="0xA147" name="1xx" code="PCH_1XX" longname="Intel Q150 (100 series) PCH"/>
+    <sku did="0xA148" name="1xx" code="PCH_1XX" longname="Intel B150 (100 series) PCH"/>
+    <sku did="0xA149" name="1xx" code="PCH_1XX" longname="Intel C236 (100 series) PCH"/>
+    <sku did="0xA14A" name="1xx" code="PCH_1XX" longname="Intel C232 (100 series) PCH"/>
+    <sku did="0xA14B" name="1xx" code="PCH_1XX" longname="Intel 100 Series PCH"/>
+    <sku did="0xA14C" name="1xx" code="PCH_1XX" longname="Intel 100 Series PCH"/>
+    <sku did="0xA14D" name="1xx" code="PCH_1XX" longname="Intel CQM170 (100 series) PCH"/>
+    <sku did="0xA14E" name="1xx" code="PCH_1XX" longname="Intel HM170 (100 series) PCH"/>
+    <sku did="0xA14F" name="1xx" code="PCH_1XX" longname="Intel 100 Series PCH"/>
+    <sku did="0xA150" name="1xx" code="PCH_1XX" longname="Intel CM236 (100 series) PCH"/>
+    <sku did="0xA151" name="1xx" code="PCH_1XX" longname="Intel QMS180 (100 series) PCH"/>
+    <sku did="0xA152" name="1xx" code="PCH_1XX" longname="Intel HM175 (100 series) PCH"/>
+    <sku did="0xA153" name="1xx" code="PCH_1XX" longname="Intel QM175 (100 series) PCH"/>
+    <sku did="0xA154" name="1xx" code="PCH_1XX" longname="Intel CM238 (100 series) PCH"/>
+    <sku did="0xA2C4" name="2xx" code="PCH_1XX" longname="Intel H270 (200 series) PCH"/>
+    <sku did="0xA2C5" name="2xx" code="PCH_1XX" longname="Intel Z270 (200 series) PCH"/>
+    <sku did="0xA2C6" name="2xx" code="PCH_1XX" longname="Intel Q270 (200 series) PCH"/>
+    <sku did="0xA2C7" name="2xx" code="PCH_1XX" longname="Intel Q250 (200 series) PCH"/>
+    <sku did="0xA2C8" name="2xx" code="PCH_1XX" longname="Intel B250 (200 series) PCH"/>
+    <sku did="0xA2C9" name="2xx" code="PCH_1XX" longname="Intel Z370 (200 series) PCH"/>
+    <sku did="0xA2CA" name="2xx" code="PCH_1XX" longname="Intel 200 Series PCH"/>
+    <sku did="0xA2D2" name="2xx" code="PCH_1XX" longname="Intel X299 (200 series) PCH"/>
+  </info>
+
+  <!-- #################################### -->
+  <!--                                      -->
+  <!-- Integrated devices                   -->
+  <!--                                      -->
+  <!-- #################################### -->
+  <pci>
+    <device name="P2SBC" bus="0" dev="0x1F" fun="1" config="P2SB.p2sbc1.xml">
+      <subcomponent type="mmiobar" name="SBREGBAR" register="SBREG_BAR" base_field="RBA" size="0x1000000" fixed_address="0xFD000000" desc="Sideband Register Access BAR"/>
+    </device>
+  </pci>
+
+  <mm_msgbus>
+    <definition name="GPIO_COM0" port="0xAF" config="GPIO.pltrst_gpio-pch1xx.xml"/>
+  </mm_msgbus>
+
+</configuration>
