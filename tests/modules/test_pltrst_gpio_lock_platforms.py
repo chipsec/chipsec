@@ -34,6 +34,10 @@ from tests.software import mock_helper
 # SBREG_BAR (0xFD000000) + (port 0x6E << 16) + PADCFGLOCK/PADCFGLOCKTX offset
 ADL_P_PADCFGLOCK_GPP_B = 0xFD6E0080
 ADL_P_PADCFGLOCKTX_GPP_B = 0xFD6E0084
+
+# SBREG_BAR (0xFD000000) + (port 0x6E << 16) + PADCFGLOCK/PADCFGLOCKTX offset (ADL-N / 600 Series PCH)
+ADL_N_PADCFGLOCK_GPP_B = 0xFD6E0080
+ADL_N_PADCFGLOCKTX_GPP_B = 0xFD6E0084
 # SBREG_BAR (0xFD000000) + (port 0xAF << 16) + PADCFGLOCK/PADCFGLOCKTX offset (KBL-LP / SPT-LP)
 KBL_LP_PADCFGLOCK_GPP_B = 0xFDAF00A8
 KBL_LP_PADCFGLOCKTX_GPP_B = 0xFDAF00AC
@@ -120,6 +124,61 @@ class TestPltrstGpioLockAdlP(unittest.TestCase):
     def test_ignores_other_pads_in_group(self) -> None:
         others = 0xFFFFFFFF & ~GPP_B13
         self.assertEqual(self._run(others, others), ExitCode.FAIL)
+
+
+class AdlNHelper(mock_helper.TestHelper):
+    """ADL-P host bridge (0x4621) with an ADL-N 600 Series PCH (0x5481)."""
+
+    def __init__(self, mmio: Dict[int, int]) -> None:
+        super().__init__()
+        self.mmio = mmio
+        self.mmio_reads: List[int] = []
+
+    def read_pci_reg(self, bus: int, device: int, function: int, address: int, size: int) -> int:
+        if (bus, device, function) == (0, 0, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0x46218086
+        if (bus, device, function) == (0, 0x1f, 0):
+            if size == 1:
+                return 0x86
+            if size == 2:
+                return 0x8086
+            return 0x54818086
+        return super().read_pci_reg(bus, device, function, address, size)
+
+    def read_mmio_reg(self, phys_address: int, size: int) -> int:
+        self.mmio_reads.append(phys_address)
+        return self.mmio.get(phys_address, 0xFFFFFFFF)
+
+
+class TestPltrstGpioLockAdlN(unittest.TestCase):
+    def setUp(self) -> None:
+        chipset._chipset = None
+        patcher = patch.object(Module, 'update_module_ids_file')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        chipset._chipset = None
+
+    def _run(self, padcfglock: int, padcfglocktx: int) -> int:
+        args = ['-m', 'common.pltrst_gpio_lock']
+        csm = chipsec_main.ChipsecMain(chipsec_main.parse_args(args), args)
+        self.helper = AdlNHelper({ADL_N_PADCFGLOCK_GPP_B: padcfglock,
+                                  ADL_N_PADCFGLOCKTX_GPP_B: padcfglocktx})
+        csm._helper = self.helper
+        return csm.main()
+
+    def test_passes_when_both_locks_set(self) -> None:
+        self.assertEqual(self._run(GPP_B13, GPP_B13), ExitCode.OK)
+        self.assertIn(ADL_N_PADCFGLOCK_GPP_B, self.helper.mmio_reads)
+        self.assertIn(ADL_N_PADCFGLOCKTX_GPP_B, self.helper.mmio_reads)
+
+    def test_fails_when_unlocked(self) -> None:
+        self.assertEqual(self._run(0, 0), ExitCode.FAIL)
 
 
 class KblLpHelper(mock_helper.TestHelper):
