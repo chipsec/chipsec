@@ -108,7 +108,7 @@ class CPU(hal_base.HALBase):
             _, APIC_object, _, _ = apic
             for structure in APIC_object.apic_structs:
                 if 0x00 == structure.Type:
-                    if not structure.ACICID in dACPIID:
+                    if structure.APICID not in dACPIID:
                         if 1 == structure.Flags:
                             dACPIID[structure.APICID] = structure.ACPIProcID
         return len(dACPIID)
@@ -189,8 +189,8 @@ class CPU(hal_base.HALBase):
         elif self.cs.is_amd():
             tseg_base = self.cs.register.read_field('SMMADDR', 'TSEGBASE', preserve_field_position=True)
             tseg_mask = self.cs.register.read_field('SMMMASK', 'TSEGMASK', preserve_field_position=True)
-            tseg_size = ((~tseg_mask + 0xFFFFFFFFFFFF) + 1)
-            tseg_limit = tseg_base + tseg_size
+            tseg_size = (~tseg_mask & 0xFFFFFFFFFFFF) + 1
+            tseg_limit = tseg_base + tseg_size - 1
         return (tseg_base, tseg_limit, tseg_size)
 
     #
