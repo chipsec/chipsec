@@ -84,8 +84,8 @@ class debugenabled(BaseModule):
             return ModuleResult.WARNING
         ectrl.read_and_verbose_print()
 
-        if ectrl.is_all_field_value(ectrl[0].get_field('ENABLE'), 'ENABLE'):
-            self.logger.log_good('DCI debug enable is set consistently')
+        if not ectrl.is_all_field_value(ectrl[0].get_field('ENABLE'), 'ENABLE'):
+            self.logger.log_important('DCI debug enable is not set consistently across instances')
         if ectrl.is_any_field_value(1, "ENABLE"):
             self.logger.log_bad('DCI Debug is enabled')
             TestFail = ModuleResult.FAILED
@@ -105,15 +105,15 @@ class debugenabled(BaseModule):
         dbg_regs.read_and_verbose_print()
 
 
-        if dbg_regs.is_all_field_value(dbg_regs[0].get_field('ENABLE'), 'ENABLE'):
-            self.logger.log_good('CPU debug enable is set consitently')
+        if not dbg_regs.is_all_field_value(dbg_regs[0].get_field('ENABLE'), 'ENABLE'):
+            self.logger.log_important('CPU debug enable is not set consistently across threads')
         if dbg_regs.is_any_field_value(1, 'ENABLE'):
             self.logger.log_bad('CPU debug enable requested by software.')
             self.is_enable_set = True
             TestFail = ModuleResult.FAILED
             self.result.setStatusBit(self.result.status.DEBUG_FEATURE)
-        if dbg_regs.is_all_field_value(dbg_regs[0].get_field('LOCK'), 'LOCK'):
-            self.logger.log_good('CPU debug lock is set consitently')
+        if not dbg_regs.is_all_field_value(dbg_regs[0].get_field('LOCK'), 'LOCK'):
+            self.logger.log_important('CPU debug lock is not set consistently across threads')
         if dbg_regs.is_any_field_value(0, 'LOCK'):
             self.logger.log_bad('CPU debug interface is not locked.')
             self.is_lock_set = False

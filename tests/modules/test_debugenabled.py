@@ -147,6 +147,28 @@ class TestDebugEnabledDci(unittest.TestCase):
         self.assertEqual(_run(_make_module(msr=_msr(), ectrl=Regs())), ModuleResult.WARNING)
 
 
+class TestDebugEnabledConsistencyLogs(unittest.TestCase):
+
+    def _logged(self, module, method):
+        return [c[0][0] for c in getattr(module.logger, method).call_args_list]
+
+    def test_consistent_bad_state_is_not_reported_good(self) -> None:
+        module = _make_module(msr=_msr(enable=1, lock=0), ectrl=Regs([Reg(ENABLE=1), Reg(ENABLE=1)]))
+        self.assertEqual(_run(module), ModuleResult.FAILED)
+        self.assertFalse([m for m in self._logged(module, 'log_good') if 'consisten' in m])
+        self.assertFalse([m for m in self._logged(module, 'log_important') if 'consistently' in m])
+
+    def test_inconsistent_state_is_reported(self) -> None:
+        msr = _msr()
+        msr[1].fields.update(ENABLE=1, LOCK=0)
+        module = _make_module(msr=msr, ectrl=Regs([Reg(ENABLE=0), Reg(ENABLE=1)]))
+        self.assertEqual(_run(module), ModuleResult.FAILED)
+        important = self._logged(module, 'log_important')
+        self.assertIn('CPU debug enable is not set consistently across threads', important)
+        self.assertIn('CPU debug lock is not set consistently across threads', important)
+        self.assertIn('DCI debug enable is not set consistently across instances', important)
+
+
 class TestDebugEnabledSamplePart(unittest.TestCase):
 
     def test_sample_part_is_information(self) -> None:
