@@ -75,6 +75,7 @@ class rtclock(BaseModule):
     def check_rtclock(self) -> int:
         ll_is_set = ul_is_set = True
         check_has_run = False
+        unreadable = 0
         for rc in self.rc_list:
             try:
                 check_config_regs = rc.read() != 0xFFFFFFFF
@@ -87,13 +88,15 @@ class rtclock(BaseModule):
                 rc.print()
                 ll_is_set &= rc.get_field('LL') == 1
                 ul_is_set &= rc.get_field('UL') == 1
+            else:
+                unreadable += 1
         if not check_has_run:
             self.logger.log_important('Unable to test lock bits without attempting to modify CMOS.')
             self.logger.log('[*] Run chipsec_main manually with the following commandline flags.')
             self.logger.log('[*] python chipsec_main -m common.rtclock -a modify')
             self.result.setStatusBit(self.result.status.VERIFY)
             return self.result.getReturnCode(ModuleResult.WARNING)
-        return self.check_locks(ll_is_set, ul_is_set)
+        return self.check_locks(ll_is_set, ul_is_set, unreadable)
 
     def attempt_modification(self) -> int:
             ll_is_set = ul_is_set = False
@@ -117,7 +120,7 @@ class rtclock(BaseModule):
 
             return self.check_locks(ll_is_set, ul_is_set)
 
-    def check_locks(self, ll_is_set, ul_is_set):
+    def check_locks(self, ll_is_set, ul_is_set, unreadable=0):
         if ll_is_set:
             self.logger.log_good('Protected bytes (0x38-0x3F) in low 128-byte bank of RTC memory are locked')
         else:
@@ -126,10 +129,16 @@ class rtclock(BaseModule):
             self.logger.log_good('Protected bytes (0x38-0x3F) in high 128-byte bank of RTC memory are locked')
         else:
             self.logger.log_bad('Protected bytes (0x38-0x3F) in high 128-byte bank of RTC memory are not locked')
+        if unreadable:
+            self.logger.log_warning(f'Lock status of {unreadable} RC instance(s) could not be read')
+            self.result.setStatusBit(self.result.status.VERIFY)
 
-        if ll_is_set and ul_is_set:
+        if ll_is_set and ul_is_set and not unreadable:
             res = ModuleResult.PASSED
             self.logger.log_passed('Protected locations in RTC memory are locked')
+        elif ll_is_set and ul_is_set:
+            res = ModuleResult.WARNING
+            self.logger.log_warning('Protected locations in RTC memory are locked on every readable instance')
         else:
             res = ModuleResult.WARNING
             self.result.setStatusBit(self.result.status.POTENTIALLY_VULNERABLE)

@@ -122,6 +122,21 @@ class TestRtclockRegister(unittest.TestCase):
     def test_one_unlocked_instance_warns(self) -> None:
         self.assertEqual(_make_module([RC(), RC(ll=0)]).run([]), ModuleResult.WARNING)
 
+    def test_unreadable_instance_is_not_passed(self) -> None:
+        for bad in (RC(value=0xFFFFFFFF), RC(error=True)):
+            with self.subTest(value=bad.value, error=bad.error):
+                module = _make_module([RC(), bad])
+                self.assertEqual(module.run([]), ModuleResult.WARNING)
+                module.result.setStatusBit.assert_called_once_with(module.result.status.VERIFY)
+                module.logger.log_passed.assert_not_called()
+                module.logger.log_warning.assert_any_call('Lock status of 1 RC instance(s) could not be read')
+
+    def test_unreadable_and_unlocked_instances(self) -> None:
+        module = _make_module([RC(ll=0), RC(error=True)])
+        self.assertEqual(module.run([]), ModuleResult.WARNING)
+        self.assertEqual([c[0][0] for c in module.result.setStatusBit.call_args_list],
+                         [module.result.status.VERIFY, module.result.status.POTENTIALLY_VULNERABLE])
+
     def test_unreadable_register_needs_modify(self) -> None:
         for rc in (RC(value=0xFFFFFFFF), RC(error=True)):
             with self.subTest(value=rc.value, error=rc.error):
