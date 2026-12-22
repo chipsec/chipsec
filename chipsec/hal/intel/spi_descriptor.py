@@ -83,7 +83,7 @@ class SpiDescriptor(HALBase):
 
 
     def parse_spi_flash_descriptor(self, rom: bytes) -> None:
-        if not (isinstance(rom, str) or isinstance(rom, bytes)):
+        if not isinstance(rom, (bytes, bytearray)):
             self.logger.log_error(f'Invalid fd object type {type(rom)}')
             return
 
@@ -105,7 +105,7 @@ class SpiDescriptor(HALBase):
         fd = rom[fd_off: fd_off + SPI_FLASH_DESCRIPTOR_SIZE]
         fd_sig = struct.unpack_from('=I', fd[0x10:0x14])[0]
 
-        self.logger.log(f'+ 0x0000 Reserved : 0x{fd[0x0:0xF].hex().upper()}')
+        self.logger.log(f'+ 0x0000 Reserved : 0x{fd[0x0:0x10].hex().upper()}')
         self.logger.log(f'+ 0x0010 Signature: 0x{fd_sig:08X}')
 
         #
@@ -170,7 +170,10 @@ class SpiDescriptor(HALBase):
         self.logger.log('========================================================')
 
         flregs = self.get_spi_regions(fd)
-        print_SPI_Flash_Regions(flregs)
+        if flregs is None:
+            self.logger.log_warning('Flash Descriptor region is invalid or not 4KB; skipping region decode')
+        else:
+            print_SPI_Flash_Regions(flregs)
 
         #
         # Flash Descriptor Master Section
