@@ -303,27 +303,23 @@ class spectre_v2(BaseModule):
                 self.logger.log_warning(str(e))
 
         elif self.cs.is_amd():
-            res = ModuleResult.PASSED
-            fields = ['IBRS', 'STIBP', 'SSBD', 'PSFD']
-            settings = {}
-            threads = {}
-            fail = False
+            fields = ['IBRS', 'STIBP']
+            spec_ctrl = self.cs.register.get_list_by_name('SPEC_CTRL')
+            spec_ctrl.read()
+            disabled = False
+            for reg in spec_ctrl:
+                settings = {f: reg.get_field(f) for f in fields}
+                if not all(settings.values()):
+                    disabled = True
+                self.logger.log(f'[*]   cpu{reg.instance}: ' + ' '.join(f'{f}:{v}' for f, v in settings.items()))
 
-            for tid in range(cpu_thread_count):
-                spec_ctrl_msr = self.cs.register.read('SPEC_CTRL', tid)
-                for f in fields:
-                    settings[f] = bool(self.cs.register.get_field('SPEC_CTRL', spec_ctrl_msr, f))
-                if not(settings[f]):
-                    fail = True
-                threads[tid] = settings
-
-            if fail:
-                self.logger.log_failed("Spectre V2 Mitigations Currently not enabled")
-                res = ModuleResult.PASSED
-                for t,s in threads.items():
-                    self.logger.log_warning(f"Thread[{t}]: {fields[0]}:{s[fields[0]]} {fields[1]}:{s[fields[1]]} {fields[2]}:{s[fields[2]]} {fields[3]}:{s[fields[3]]}")
+            if disabled:
+                res = ModuleResult.WARNING
+                self.result.setStatusBit(self.result.status.MITIGATION)
+                self.logger.log_warning('Spectre V2 mitigations are not enabled on all logical processors')
             else:
-                self.logger.log_passed("Spectre V2 Mitigations Currently enabled")
+                res = ModuleResult.PASSED
+                self.logger.log_passed('Spectre V2 Mitigations Currently enabled')
         return res
 
     def run(self, module_argv: List[str]) -> int:

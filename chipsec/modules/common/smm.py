@@ -64,7 +64,7 @@ class smm(BaseModule):
         regval = self.cs.register.get_list_by_name('SMRAMC')
         regval.read_and_print()
 
-        if regval.is_all_field_value(1, 'G_SMRAME'):
+        if regval.is_any_field_value(1, 'G_SMRAME'):
             self.logger.log('[*] Compatible SMRAM is enabled')
             if regval.is_all_field_value(1, 'D_LCK') and regval.is_all_field_value(0, 'D_OPEN'):
                 res = ModuleResult.PASSED
