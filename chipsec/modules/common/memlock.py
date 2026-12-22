@@ -77,13 +77,17 @@ class memlock(BaseModule):
     def check_LT_LOCK_MEMORY(self) -> bool:
         self.logger.log('[*] Checking LT_LOCK_MEMORY status')
         ltlockreg = self.cs.register.get_list_by_name('LT_LOCK_MEMORY')
+        if not ltlockreg:
+            self.logger.log_important('No enabled LT_LOCK_MEMORY instances found')
+            self.is_read_error = True
+            return False
         try:
             ltlockreg.read_and_verbose_print()
         except HWAccessViolationError:
             self.logger.log_important('Could not read LT_LOCK_MEMORY')
             self.is_read_error = True
             return False
-        return ltlockreg.is_all_field_value(0, 'LT_LOCK')
+        return ltlockreg.is_any_field_value(0, 'LT_LOCK')
 
 
     def run(self, module_argv: List[str]) -> int:
@@ -96,7 +100,7 @@ class memlock(BaseModule):
             self.res = ModuleResult.ERROR
             self.result.setStatusBit(self.result.status.ACCESS_RW)
         elif check_LT_LOCK_MEMORY_test_fail is True:
-            self.logger.log_failed('LT_LOCK_MEMORY.LT_LOCK bit is not configured correctly')
+            self.logger.log_failed('LT_LOCK_MEMORY.LT_LOCK bit is not set on all logical processors')
             self.res = ModuleResult.FAILED
             self.result.setStatusBit(self.result.status.LOCKS)
         else:
