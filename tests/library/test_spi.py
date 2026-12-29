@@ -735,5 +735,36 @@ class TestFullDecodePipeline(unittest.TestCase):
         self.fail("File not found in parsed tree")
 
 
+class TestCutShortFwVolume(unittest.TestCase):
+    """Modules in a volume whose free space is cut off must not be missed."""
+
+    INNER = UUID('11111111-2222-3333-4444-555555555555')
+
+    def _image(self):
+        ffs = assemble_uefi_file(self.INNER, assemble_uefi_raw(b'inner module'))
+        nested = _make_fv(0x400, body=ffs)
+        outer = _make_ffs_file(UUID(int=1), EFI_FV_FILETYPE_DRIVER, _make_section(EFI_SECTION_RAW, b'driver'))
+        outer += b'\xff' * (-len(outer) % 8)
+        outer += _make_ffs_file(UUID(int=2), EFI_FV_FILETYPE_FREEFORM, _make_section(EFI_SECTION_RAW, nested))
+        return _make_fv(0x8000, body=outer)[:0x1000]
+
+    def _guids(self, modules):
+        for module in modules:
+            yield module.Guid
+            yield from self._guids(module.children)
+
+    def test_files_and_nested_volume_are_in_the_tree(self):
+        tree = build_efi_tree(b'\xff' * 0x100 + self._image(), None)
+        self.assertEqual([(fv.Offset, fv.Size) for fv in tree], [(0x100, 0x1000)])
+        self.assertEqual([f.Guid for f in tree[0].children if isinstance(f, EFI_FILE)], [UUID(int=1), UUID(int=2)])
+        self.assertIn(self.INNER, list(self._guids(tree)))
+
+    def test_modify_leaves_the_image_alone(self):
+        image = self._image()
+        for command in (CMD_UEFI_FILE_REMOVE, CMD_UEFI_FILE_REPLACE, CMD_UEFI_FILE_INSERT_BEFORE, CMD_UEFI_FILE_INSERT_AFTER):
+            with self.subTest(command=command):
+                self.assertEqual(modify_uefi_region(image, command, UUID(int=1), b'\x00' * 0x2000), image)
+
+
 if __name__ == '__main__':
     unittest.main()
