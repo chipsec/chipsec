@@ -7,7 +7,7 @@ or contents matching specified regular expressions.
 Important! This module can only detect bad or vulnerable EFI modules based on the file's reputation on VT.
 
 Usage:
-    ``chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>[,<vt_threshold>,<fw_image>]``
+    ``chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>[,<vt_threshold>,<fw_image>][,spi=<controller>]``
 
     - ``vt_api_key``: API key to VirusTotal (required). Can be obtained by visiting https://www.virustotal.com/gui/join-us.
     - ``vt_threshold``: The minimal number of different AV vendors on VT which must claim an EFI module is malicious
@@ -28,7 +28,9 @@ from chipsec.module_common import BaseModule, BIOS
 from chipsec.library.returncode import ModuleResult
 from chipsec.library.uefi.spi import search_efi_tree, build_efi_model, EFIModuleType
 from chipsec.hal.common.uefi import UEFI
-from chipsec.hal.intel.spi import SPI, BIOS
+from chipsec.hal.intel.spi import split_controller_arg
+from chipsec.library.exceptions import CSReadError, HALInitializationError, HALNotFoundError
+from chipsec.library.intel.spi import BIOS as BIOS_REGION
 from chipsec.library.file import read_file
 
 try:
@@ -45,7 +47,7 @@ DEF_FWIMAGE_FILE = 'fw.bin'
 USAGE_TEXT = '''
 Usage:
 
-    chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>[,<vt_threshold>,<fw_image>]
+    chipsec_main.py -i -m tools.uefi.reputation -a <vt_api_key>[,<vt_threshold>,<fw_image>][,spi=<controller>]
 
       vt_api_key   : API key to VirusTotal. Can be obtained by visiting https://www.virustotal.com/gui/join-us.
                      This argument must be specified.
@@ -53,6 +55,7 @@ Usage:
                      before failing the test. Defaults to 10.
       fw_image     : Full file path to UEFI firmware image
                      If not specified, the module will dump firmware image directly from ROM
+      spi=<controller> : SPI controller index or BDF. Only needed if there is more than one controller
 '''
 
 
@@ -124,6 +127,12 @@ Please run 'pip install virustotal-api' and try again.""")
 
         self.usage()
 
+        try:
+            (selector, module_argv) = split_controller_arg(module_argv)
+        except ValueError as err:
+            self.logger.log_error(str(err))
+            return self.result.getReturnCode(ModuleResult.ERROR)
+
         if len(module_argv) > 0:
             self.vt = VirusTotalPublicApi(module_argv[0])
         if len(module_argv) > 1:
@@ -136,12 +145,17 @@ Please run 'pip install virustotal-api' and try again.""")
             self.logger.log(f'[*] Reading FW image from file: {image_file}')
         else:
             # Read firmware image directly from SPI flash memory
-            self.spi = SPI(self.cs)
-            (base, limit, _) = self.spi.get_SPI_region(BIOS)
+            try:
+                controller = self.cs.hals.spi.get_controller(selector, regions=(BIOS_REGION,))
+            except (ValueError, HALNotFoundError, HALInitializationError, CSReadError) as err:
+                self.logger.log_error(f'{err} (use -a spi=<controller>)')
+                self.result.setStatusBit(self.result.status.UNSUPPORTED_OPTION)
+                return self.result.getReturnCode(ModuleResult.ERROR)
+            (base, limit, _) = controller.get_SPI_region(BIOS_REGION)
             image_size = limit + 1 - base
             self.logger.log(f'[*] Dumping FW image from ROM to {image_file}: 0x{base:08X} bytes at [0x{limit:08X}:0x{image_size:08X}]')
             self.logger.log("[*] This may take a few minutes (instead, use 'chipsec_util spi dump')...")
-            self.spi.read_spi_to_file(base, image_size, image_file)
+            controller.read_spi_to_file(base, image_size, image_file)
 
         self.image = read_file(image_file)
 

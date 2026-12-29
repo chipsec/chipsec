@@ -59,22 +59,25 @@ class spi_desc(BaseModule):
 
     def is_supported(self) -> bool:
         try:
-            instance = self.cs.hals.spi.instance
+            controllers = self.cs.hals.spi.get_controllers()
         except (HALNotFoundError, HALInitializationError, CSReadError) as err:
             self.logger.log_important(f'SPI HAL is not initialized ({err}). Skipping module.')
             return False
-        self.frap = self.cs.register.get_instance_by_name('FRAP', instance)
-        if self.frap.has_field('BRRA') and self.frap.has_field('BRWA'):
-            return True
-        self.logger.log_important('FRAP register or FRAP.BRWA/FRAP.BRRA fields not defined for the selected SPI controller.  Skipping module.')
-        return False
+        self.controllers = []
+        for controller in controllers:
+            frap = self.cs.register.get_instance_by_name('FRAP', controller.instance)
+            if frap.has_field('BRRA') and frap.has_field('BRWA'):
+                self.controllers.append((controller, frap))
+            else:
+                self.logger.log_important(f'FRAP register or FRAP.BRWA/FRAP.BRRA fields not defined for {controller}.  Skipping controller.')
+        return bool(self.controllers)
 
-    def check_flash_access_permissions(self) -> int:
+    def check_flash_access_permissions(self, frap) -> ModuleResult:
         res = ModuleResult.PASSED
-        self.frap.read()
-        self.frap.print()
-        brra = self.frap.get_field('BRRA')
-        brwa = self.frap.get_field('BRWA')
+        frap.read()
+        frap.print()
+        brra = frap.get_field('BRRA')
+        brwa = frap.get_field('BRWA')
 
         self.logger.log(f'[*] Software access to SPI flash regions: read = 0x{brra:02X}, write = 0x{brwa:02X}')
         if brwa & (1 << FLASH_DESCRIPTOR):
@@ -89,14 +92,17 @@ class spi_desc(BaseModule):
             self.logger.log_failed('SPI flash permissions allow SW to write flash descriptor')
             self.logger.log_important('System may be using alternative protection by including descriptor region in SPI Protected Range Registers')
 
-        return self.result.getReturnCode(res)
+        return res
 
     def run(self, module_argv: List[str]) -> int:
         self.logger.start_test('SPI Flash Region Access Control')
-        try:
-            self.res = self.check_flash_access_permissions()
-        except CSReadError as err:
-            self.logger.log_warning(f'Unable to read register: {err}')
-            self.result.setStatusBit(self.result.status.VERIFY)
-            self.res = self.result.getReturnCode(ModuleResult.WARNING)
-        return self.res
+        self.res = ModuleResult.PASSED
+        for (controller, frap) in self.controllers:
+            self.logger.log(f'[*] Checking {controller}')
+            try:
+                self.update_res(self.check_flash_access_permissions(frap))
+            except CSReadError as err:
+                self.logger.log_warning(f'Unable to read register: {err}')
+                self.result.setStatusBit(self.result.status.VERIFY)
+                self.update_res(ModuleResult.WARNING)
+        return self.result.getReturnCode(self.res)

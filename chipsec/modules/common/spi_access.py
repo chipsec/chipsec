@@ -27,7 +27,7 @@
 """
 SPI Flash Region Access Control
 
-Checks SPI Flash Region Access Permissions programmed in the Flash Descriptor
+Checks SPI Flash Region Access Permissions programmed in the Flash Descriptor of every SPI controller
 
 Usage:
     ``chipsec_main -m common.spi_access``
@@ -47,8 +47,7 @@ Registers used:
 
 from chipsec.library.exceptions import CSReadError, HALInitializationError, HALNotFoundError
 from chipsec.module_common import BaseModule, BIOS
-from chipsec.library.returncode import ModuleResult
-from chipsec.hal.intel.spi import SPI
+from chipsec.library.returncode import ModuleResult, max_result_priority
 from chipsec.library.intel.spi import GBE, PLATFORM_DATA, ME, FLASH_DESCRIPTOR
 from typing import List
 
@@ -67,66 +66,72 @@ class spi_access(BaseModule):
 
     def is_supported(self) -> bool:
         try:
-            self.spi = self.cs.hals.spi
-            self.instance = self.spi.instance
+            controllers = self.cs.hals.spi.get_controllers()
         except (HALNotFoundError, HALInitializationError, CSReadError) as err:
             self.logger.log_important(f'SPI HAL is not initialized ({err}). Skipping module.')
             return False
-        self.frap = self.cs.register.get_instance_by_name('FRAP', self.instance)
-        self.hsfs = self.cs.register.get_instance_by_name('HSFS', self.instance)
-        if self.frap and self.frap.has_field('BRWA') and self.hsfs and self.hsfs.has_field('FDV'):
-            return True
-        self.logger.log_important('HSFS.FDV or FRAP.BRWA registers not defined for the selected SPI controller.  Skipping module.')
-        return False
+        self.controllers = []
+        for controller in controllers:
+            frap = self.cs.register.get_instance_by_name('FRAP', controller.instance)
+            hsfs = self.cs.register.get_instance_by_name('HSFS', controller.instance)
+            if frap and frap.has_field('BRWA') and hsfs and hsfs.has_field('FDV'):
+                self.controllers.append((controller, frap, hsfs))
+            else:
+                self.logger.log_important(f'HSFS.FDV or FRAP.BRWA registers not defined for {controller}.  Skipping controller.')
+        return bool(self.controllers)
 
-    def check_flash_access_permissions(self) -> int:
-        brwa = self.frap.read_field('BRWA')
-        fdv = self.hsfs.read_field('FDV') == 1
+    def check_flash_access_permissions(self, controller, frap, hsfs) -> ModuleResult:
+        res = ModuleResult.PASSED
+        brwa = frap.read_field('BRWA')
+        fdv = hsfs.read_field('FDV') == 1
 
         if not fdv:
             self.logger.log("[*] Flash Descriptor Valid bit is not set")
 
-        if brwa & (1 << PLATFORM_DATA):
+        if brwa & (1 << PLATFORM_DATA) and controller.has_regions(PLATFORM_DATA):
             self.logger.log("[*] Software has write access to Platform Data region in SPI flash (it's platform specific)")
 
-        if brwa & (1 << GBE):
-            self.update_res(ModuleResult.WARNING)
+        if brwa & (1 << GBE) and controller.has_regions(GBE):
+            res = max_result_priority(res, ModuleResult.WARNING)
             self.result.setStatusBit(self.result.status.ACCESS_RW)
             self.logger.log_warning("Software has write access to GBe region in SPI flash")
 
         if brwa & (1 << FLASH_DESCRIPTOR):
-            self.update_res(ModuleResult.FAILED)
+            res = max_result_priority(res, ModuleResult.FAILED)
             self.result.setStatusBit(self.result.status.ACCESS_RW)
             self.logger.log_bad("Software has write access to SPI flash descriptor")
 
-        if brwa & (1 << ME):
-            self.update_res(ModuleResult.FAILED)
+        if brwa & (1 << ME) and controller.has_regions(ME):
+            res = max_result_priority(res, ModuleResult.FAILED)
             self.result.setStatusBit(self.result.status.ACCESS_RW)
             self.logger.log_bad("Software has write access to Management Engine (ME) region in SPI flash")
 
         if fdv:
-            if ModuleResult.PASSED == self.res:
+            if ModuleResult.PASSED == res:
                 self.logger.log_good("SPI Flash Region Access Permissions in flash descriptor look ok")
-            elif ModuleResult.FAILED == self.res:
+            elif ModuleResult.FAILED == res:
                 self.logger.log_failed('SPI Flash Region Access Permissions are not programmed securely in flash descriptor')
                 self.logger.log_important('System may be using alternative protection by including descriptor region in SPI Protected Range Registers')
                 self.logger.log_important('If using alternative protections, this can be considered a WARNING')
-            elif ModuleResult.WARNING == self.res:
+            elif ModuleResult.WARNING == res:
                 self.logger.log_warning("Certain SPI flash regions are writeable by software")
         else:
-            self.update_res(ModuleResult.WARNING)
+            res = max_result_priority(res, ModuleResult.WARNING)
             self.result.setStatusBit(self.result.status.UNSUPPORTED_FEATURE)
             self.logger.log_warning("Either flash descriptor is not valid or not present on this system")
 
-        return self.result.getReturnCode(self.res)
+        return res
 
     def run(self, module_argv: List[str]) -> int:
         self.logger.start_test('SPI Flash Region Access Control')
-        try:
-            self.spi.display_SPI_Ranges_Access_Permissions()
-            self.res = self.check_flash_access_permissions()
-        except CSReadError as err:
-            self.logger.log_warning(f'Unable to read register: {err}')
-            self.result.setStatusBit(self.result.status.VERIFY)
-            self.res = self.result.getReturnCode(ModuleResult.WARNING)
-        return self.res
+        self.res = ModuleResult.PASSED
+        for (controller, frap, hsfs) in self.controllers:
+            self.logger.log(f'[*] Checking {controller}')
+            try:
+                controller.display_SPI_Ranges_Access_Permissions()
+                self.update_res(self.check_flash_access_permissions(controller, frap, hsfs))
+            except CSReadError as err:
+                self.logger.log_warning(f'Unable to read register: {err}')
+                self.result.setStatusBit(self.result.status.VERIFY)
+                self.update_res(ModuleResult.WARNING)
+        return self.result.getReturnCode(self.res)

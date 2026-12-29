@@ -30,6 +30,7 @@ If a bad or vulnerable binary is not detected then its 'signature' needs to be a
 
 Usage:
   ``chipsec_main.py -i -m tools.uefi.scan_blocked [-a <fw_image>,<blockedlist>]``
+  ``chipsec_main.py -m tools.uefi.scan_blocked -a spi=<controller>``
     - ``fw_image``	Full file path to UEFI firmware image. If not specified, the module will dump firmware image directly from ROM
     - ``blockedlist``	JSON file with configuration of blocked EFI binaries (default = ``blockedlist.json``). Config file should be located in the same directory as this module
 
@@ -56,7 +57,8 @@ from chipsec.module_common import BaseModule, BIOS
 from chipsec.library.returncode import ModuleResult
 from chipsec.library.uefi.spi import search_efi_tree, build_efi_model, EFIModuleType
 from chipsec.hal.common.uefi import UEFI
-from chipsec.hal.intel.spi import SPI
+from chipsec.hal.intel.spi import split_controller_arg
+from chipsec.library.exceptions import CSReadError, HALInitializationError, HALNotFoundError
 from chipsec.library.intel.spi import BIOS as BIOS_REGION
 from chipsec.library.uefi.search import check_match_criteria
 from chipsec.library.file import read_file, get_main_dir
@@ -120,15 +122,26 @@ class scan_blocked(BaseModule):
 
         self.usage()
 
+        try:
+            (selector, module_argv) = split_controller_arg(module_argv)
+        except ValueError as err:
+            self.logger.log_error(str(err))
+            return self.result.getReturnCode(ModuleResult.ERROR)
+
         image_file = DEF_FWIMAGE_FILE
         if len(module_argv) == 0:
             # Read firmware image directly from SPI flash memory
-            self.spi = SPI(self.cs)
-            (base, limit, _) = self.spi.get_SPI_region(BIOS_REGION)
+            try:
+                controller = self.cs.hals.spi.get_controller(selector, regions=(BIOS_REGION,))
+            except (ValueError, HALNotFoundError, HALInitializationError, CSReadError) as err:
+                self.logger.log_error(f'{err} (use -a spi=<controller>)')
+                self.result.setStatusBit(self.result.status.UNSUPPORTED_OPTION)
+                return self.result.getReturnCode(ModuleResult.ERROR)
+            (base, limit, _) = controller.get_SPI_region(BIOS_REGION)
             image_size = limit + 1 - base
             self.logger.log(f'[*] Dumping FW image from ROM to {image_file}: 0x{base:08X} bytes at [0x{limit:08X}:0x{image_size:08X}]')
             self.logger.log("[*] This may take a few minutes (instead, use 'chipsec_util spi dump')...")
-            self.spi.read_spi_to_file(base, image_size, image_file)
+            controller.read_spi_to_file(base, image_size, image_file)
             self.cpuid = self.cs.get_cpuid()
         elif len(module_argv) > 0:
             # Use provided firmware image

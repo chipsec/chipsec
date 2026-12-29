@@ -23,13 +23,13 @@ Main UEFI component using platform specific and common UEFI functionality
 """
 
 import struct
-from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Dict, List, Optional, Tuple, Union, TYPE_CHECKING
 if TYPE_CHECKING:
+    from chipsec.cfg.parsers.ip.pci_device import PCIObj
     from chipsec.library.uefi.sleep_states import S3BOOTSCRIPT_ENTRY
     from chipsec.library.uefi.common import EFI_SYSTEM_TABLE
     from chipsec.library.types import EfiVariableType
 from chipsec.hal import hal_base
-from chipsec.hal.intel.spi import SPI
 from chipsec.library.intel.spi import BIOS
 from chipsec.library.uefi.common import EFI_VENDOR_TABLE, EFI_VENDOR_TABLE_SIZE, EFI_VENDOR_TABLE_FORMAT, EFI_TABLE_HEADER_SIZE, EFI_TABLE_HEADER, EFI_TABLES, MAX_EFI_TABLE_SIZE
 from chipsec.library.uefi.common import EFI_TABLE_HEADER_FMT, EFI_SYSTEM_TABLE_SIGNATURE, EFI_RUNTIME_SERVICES_SIGNATURE, EFI_BOOT_SERVICES_SIGNATURE
@@ -74,16 +74,11 @@ class UEFI(hal_base.HALBase):
     # EFI NVRAM Parsing Functions
     ######################################################################
 
-    def init_spi_hal(self) -> None:
-        if not hasattr(self, 'spi'):
-            self.spi = SPI(self.cs)
-
-    def dump_EFI_variables_from_SPI(self) -> bytes:
-        self.init_spi_hal()
-        (_, limit, _) = self.spi.get_SPI_region(BIOS)
+    def dump_EFI_variables_from_SPI(self, spi_controller: Union[int, str, 'PCIObj', None] = None) -> bytes:
+        (_, limit, _) = self.cs.hals.spi.get_controller(spi_controller, regions=(BIOS,)).get_SPI_region(BIOS)
         spi_size = limit + 1
         self.logger.log_hal(f'[uefi] Reading from SPI: 0x0-0x{spi_size:X}')
-        return self.read_EFI_variables_from_SPI(0, spi_size)
+        return self.read_EFI_variables_from_SPI(0, spi_size, spi_controller)
 
     def read_EFI_variables_from_rom(self, rom: bytes) -> Optional[Dict[str, List['EfiVariableType']]]:
         self.logger.log_hal('[uefi] Looking for variables in SPI dump')
@@ -93,9 +88,9 @@ class UEFI(hal_base.HALBase):
             return efi_vars
         return None
 
-    def read_EFI_variables_from_SPI(self, BIOS_region_base: int, BIOS_region_size: int) -> bytes:
-        self.init_spi_hal()
-        rom = self.spi.read_spi(BIOS_region_base, BIOS_region_size)
+    def read_EFI_variables_from_SPI(self, BIOS_region_base: int, BIOS_region_size: int,
+                                    spi_controller: Union[int, str, 'PCIObj', None] = None) -> bytes:
+        rom = self.cs.hals.spi.get_controller(spi_controller).read_spi(BIOS_region_base, BIOS_region_size)
         return self.read_EFI_variables_from_rom(rom)
 
     def read_EFI_variables_from_file(self, filename: str) -> bytes:
@@ -210,11 +205,12 @@ class UEFI(hal_base.HALBase):
         varlist = self.helper.list_EFI_variables()
         return varlist
 
-    def list_EFI_variables_spi(self, filename: str = None) -> Optional[Dict[str, List[Tuple[int, bytes, int, bytes, str, int]]]]:
+    def list_EFI_variables_spi(self, filename: str = None, spi_controller: Union[int, str, 'PCIObj', None] = None
+                               ) -> Optional[Dict[str, List[Tuple[int, bytes, int, bytes, str, int]]]]:
         if filename:
             varlist = self.read_EFI_variables_from_file(filename)
         else:
-            varlist = self.dump_EFI_variables_from_SPI()
+            varlist = self.dump_EFI_variables_from_SPI(spi_controller)
         return varlist
 
     def get_EFI_variable(self, name: str, guid: str, filename: Optional[str] = None) -> Optional[bytes]:
