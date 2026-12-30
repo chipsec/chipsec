@@ -550,6 +550,25 @@ class TestModifyUefiRegion(unittest.TestCase):
         fv = self._assert_fv_consistent(modified, len(image), 'replace smaller')
         self.assertIn(g2, self._file_guids(fv))
 
+    def test_edit_keeps_the_files_after_an_unpadded_size(self):
+        """Most files in real images have a size that isn't a multiple of 8."""
+        g1, g2, g3, new = (UUID(int=i) for i in range(1, 5))
+        for size in range(0x21, 0x29):
+            first = assemble_uefi_file(g1, b'\x01' * size)
+            image = _make_fv(0x8000, body=first + b'\xff' * (-len(first) % 8) + self._new_file(g2, 0x10) + self._new_file(g3, 0x10))
+            for command, file, expected in (
+                (CMD_UEFI_FILE_REMOVE, b'', [g2, g3]),
+                (CMD_UEFI_FILE_REPLACE, assemble_uefi_file(g1, b'\x04' * 0x41), [g1, g2, g3]),
+                (CMD_UEFI_FILE_REPLACE, assemble_uefi_file(g1, b'\x04' * 3), [g1, g2, g3]),
+                (CMD_UEFI_FILE_INSERT_BEFORE, assemble_uefi_file(new, b'\x04' * 3), [new, g1, g2, g3]),
+                (CMD_UEFI_FILE_INSERT_AFTER, assemble_uefi_file(new, b'\x04' * 3), [g1, new, g2, g3]),
+            ):
+                with self.subTest(size=len(first), command=command, new_size=len(file)):
+                    fv = self._assert_fv_consistent(modify_uefi_region(image, command, g1, file), len(image), 'edit')
+                    self.assertEqual(self._file_guids(fv), expected)
+            with self.subTest(size=len(first), command='replace with itself'):
+                self.assertEqual(modify_uefi_region(image, CMD_UEFI_FILE_REPLACE, g1, first), image)
+
 
 # ===========================================================================
 # Tests for strip_capsule_header
