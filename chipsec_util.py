@@ -184,7 +184,9 @@ class ChipsecUtil:
             comm.set_up()
         except Exception as msg:
             self.logger.log_error(msg)
-            return
+            if reqs.load_driver() and not self._no_driver:
+                self._cs.destroy_helper()
+            return ExitCode.EXCEPTION
         
         t = time()
         if comm.prerun():
