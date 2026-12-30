@@ -42,6 +42,15 @@ class TestChipsecMain(unittest.TestCase):
         m = chipsec_main.main(['--help'])
         self.assertEqual(ExitCode.OK, m)
 
+    @patch('chipsec_main.logger')
+    def test_return_codes_with_unsupported_module(self, _logger_mock):
+        """Run chipsec_main -rc with a module that doesn't apply to the platform"""
+        for flags, expected in ((['-rc'], ReturnCode.status.NOT_APPLICABLE.value[0]),
+                                ([], ExitCode.NOTAPPLICABLE)):
+            with self.subTest(flags=flags):
+                code = chipsec_main.main(['-i', '-n', '-nl', '-nb', '-m', 'common.bios_wp'] + flags)
+                self.assertEqual(expected, code >> 32 if flags else code)
+
     def test_module_enumeration(self):
         """Run chipsec_main --enum_tools"""
         module_helper.enumerate_modules()

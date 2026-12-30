@@ -407,7 +407,7 @@ class ChipsecMain:
             self.logger.set_autolog_file("main")
         if self._return_codes:
             self.logger.log_warning("Return codes feature is currently Work in Progress!!!")
-            self._cs.using_return_codes = True
+        self._cs.using_return_codes = self._return_codes
         if self._module_argv and len(self._module_argv) == 1 and self._module_argv[0].count(','):
             self.logger.log("[*] Use of the -a command no longer needs to have arguments concatenated with ','")
             self._module_argv = self._module_argv[0].split(',')
