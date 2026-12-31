@@ -675,7 +675,8 @@ class EFI_MODULE:
 
 class EFI_FV(EFI_MODULE):
     def __init__(self, Offset: int, Guid: UUID, Size: int, Attributes: int, HeaderSize: int, Checksum: int, ExtHeaderOffset: int, Image: bytes, CalcSum: int,
-                 FvNameGuid: Optional[UUID] = None, UsedSize: Optional[int] = None, ExtEntries: Optional[list] = None):
+                 FvNameGuid: Optional[UUID] = None, UsedSize: Optional[int] = None, ExtEntries: Optional[list] = None,
+                 FvLength: Optional[int] = None):
         super(EFI_FV, self).__init__(Offset, Guid, HeaderSize, Attributes, Image)
         self.Size = Size
         self.Checksum = Checksum
@@ -684,6 +685,10 @@ class EFI_FV(EFI_MODULE):
         self.FvNameGuid = FvNameGuid  # FV Name GUID from extended header (PI spec Vol III, Section 3.2.1)
         self.UsedSize = UsedSize      # Actual used size from ext entry type 0x03
         self.ExtEntries = ExtEntries  # List of parsed ext header entry dicts
+        self.FvLength = Size if FvLength is None else FvLength  # Size stated in the header, larger than Size if the FV is cut short
+
+    def is_cut_short(self) -> bool:
+        return self.FvLength > self.Size
 
     def __str__(self) -> str:
         schecksum = f'{self.Checksum:04X}h ({self.CalcSum:04X}h) *** checksum mismatch ***' if self.CalcSum != self.Checksum else f'{self.Checksum:04X}h'
@@ -693,6 +698,8 @@ class EFI_FV(EFI_MODULE):
             _s += f", FvName {{{self.FvNameGuid}}}"
         if self.UsedSize is not None:
             _s += f", UsedSize {self.UsedSize:08X}h"
+        if self.is_cut_short():
+            _s += f", cut short (header states {self.FvLength:08X}h)"
         _s += super(EFI_FV, self).__str__()
         return bytestostring(_s)
 
@@ -806,6 +813,44 @@ def ValidateFwVolumeHeader(FsGuid: UUID, FvLength: int, HeaderLength: int, ExtHe
     return fv_rsvd and fv_len and fv_header_len
 
 
+def GetCutFvSize(buffer: bytes, off: int) -> int:
+    """Return how much of a firmware volume that runs past the end of buffer is there, or 0 if it can't be trusted.
+
+    Some images (e.g. Intel IFWI 2.0) have the free space at the end of the last volume cut off, while the header
+    still states the full size. Such a volume has an intact header and complete files, and covers those files
+    and the free space left after them.
+    """
+    header_length = struct.unpack_from('<H', buffer, off + 0x30)[0]
+    if header_length < EFI_FIRMWARE_VOLUME_HEADER_size + struct.calcsize(EFI_FV_BLOCK_MAP_ENTRY) or off + header_length > len(buffer):
+        return 0
+    if FvSum16(buffer[off:off + header_length]) != 0:
+        return 0
+    fv_length, file_offset, attributes = GetFvHeader(buffer, off)
+    if fv_length <= len(buffer) - off:
+        return 0
+
+    image = buffer[off:]
+    polarity = bit_set(attributes, EFI_FVB2_ERASE_POLARITY)
+    end = 0
+    fwbin = NextFwFile(image, fv_length, file_offset, polarity)
+    while fwbin is not None and fwbin.Offset == align(file_offset, 8):
+        file_offset = fwbin.Offset + fwbin.Size
+        header_checksum_ok = (fwbin.Checksum & 0xFF) == (fwbin.CalcSum & 0xFF)
+        if not header_checksum_ok:
+            break
+        if file_offset > len(image):
+            if fwbin.Type != EFI_FV_FILETYPE_FFS_PAD:
+                logger().log_warning(f'File {{{fwbin.Guid}}} in the firmware volume at offset 0x{off:08X} is cut off '
+                                     'by the end of the image and is left out')
+            break
+        end = file_offset
+        fwbin = NextFwFile(image, fv_length, file_offset, polarity)
+    if end == 0:
+        return 0
+    free_space = image[end:]
+    return len(image) - len(free_space.lstrip(b'\xff' if polarity else b'\x00'))
+
+
 def NextFwVolume(buffer: bytes, off: int = 0, last_fv_size: int = 0) -> Optional[EFI_FV]:
     """Find and parse the next firmware volume in buffer starting after the previous one."""
     fof = off if last_fv_size == 0 else off + max(last_fv_size, EFI_FIRMWARE_VOLUME_HEADER_size)
@@ -831,8 +876,14 @@ def NextFwVolume(buffer: bytes, off: int = 0, last_fv_size: int = 0) -> Optional
             fvh = fvh + tail
         CalcSum = FvChecksum16(fvh)
         FsGuid = UUID(bytes_le=FileSystemGuid0)
-        FvImage = buffer[fof:fof + FvLength]
-        if ValidateFwVolumeHeader(FsGuid, FvLength, HeaderLength, ExtHeaderOffset, Reserved, len(FvImage), CalcSum, Checksum):
+        FvSize = FvLength
+        if FvLength > size - fof:
+            FvSize = GetCutFvSize(buffer, fof) or FvLength
+            if FvSize != FvLength:
+                logger().log_hal(f'WARNING: Firmware Volume {{{FsGuid}}} at offset 0x{fof:08X} is cut short: '
+                                 f'header states 0x{FvLength:X} bytes, 0x{FvSize:X} are there')
+        FvImage = buffer[fof:fof + FvSize]
+        if ValidateFwVolumeHeader(FsGuid, FvSize, HeaderLength, ExtHeaderOffset, Reserved, len(FvImage), CalcSum, Checksum):
             # Parse the FV extended header if present (PI spec Vol III, Section 3.2.1)
             fv_name_guid = None
             fv_used_size = None
@@ -873,7 +924,7 @@ def NextFwVolume(buffer: bytes, off: int = 0, last_fv_size: int = 0) -> Optional
                     if ext_end > actual_header_size:
                         actual_header_size = ext_end
                         logger().log_hal(f'[uefi] FV extended header extends past HeaderLength: file start adjusted to 0x{actual_header_size:X}')
-            return EFI_FV(fof, FsGuid, FvLength, Attributes, actual_header_size, Checksum, ExtHeaderOffset, FvImage, CalcSum, fv_name_guid, fv_used_size, fv_ext_entries)
+            return EFI_FV(fof, FsGuid, FvSize, Attributes, actual_header_size, Checksum, ExtHeaderOffset, FvImage, CalcSum, fv_name_guid, fv_used_size, fv_ext_entries, FvLength)
         else:
             logger().log_hal(f'Candidate FV header at offset 0x{fof:08X} GUID={{{FsGuid}}} failed validation, skipping')
             fof += 0x2C

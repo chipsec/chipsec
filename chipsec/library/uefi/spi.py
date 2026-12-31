@@ -263,7 +263,10 @@ def modify_uefi_region(data: bytes, command: int, guid: UUID, uefi_file: bytes =
     while fv is not None:
         FvLengthChange = 0
         polarity = bit_set(fv.Attributes, EFI_FVB2_ERASE_POLARITY)
-        if fv.Guid in (EFI_FIRMWARE_FILE_SYSTEM_GUID, EFI_FIRMWARE_FILE_SYSTEM2_GUID, EFI_FIRMWARE_FILE_SYSTEM3_GUID):
+        if fv.is_cut_short():
+            # The free space that would absorb a size change is missing
+            logger().log_warning(f'Firmware Volume at offset 0x{fv.Offset:08X} is cut short, not modifying it')
+        elif fv.Guid in (EFI_FIRMWARE_FILE_SYSTEM_GUID, EFI_FIRMWARE_FILE_SYSTEM2_GUID, EFI_FIRMWARE_FILE_SYSTEM3_GUID):
             fwbin = NextFwFile(fv.Image, fv.Size, fv.HeaderSize, polarity)
             while fwbin is not None:
                 next_offset = fwbin.Size + fwbin.Offset

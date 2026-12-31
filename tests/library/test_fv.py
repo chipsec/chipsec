@@ -17,6 +17,7 @@
 
 import struct
 import unittest
+from unittest.mock import patch
 from uuid import UUID
 
 from chipsec.library.uefi.fv import (
@@ -27,6 +28,7 @@ from chipsec.library.uefi.fv import (
     EFI_FIRMWARE_FILE_SYSTEM2_GUID,
     EFI_FIRMWARE_FILE_SYSTEM3_GUID,
     EFI_FVB2_ERASE_POLARITY,
+    EFI_FV_FILETYPE_FFS_PAD,
     EFI_FV_FILETYPE_FREEFORM,
     EFI_SECTION_RAW, EFI_SECTION_PE32, EFI_SECTION_COMPRESSION,
     EFI_SECTION_USER_INTERFACE,
@@ -1001,6 +1003,97 @@ class TestNextFwVolumeSkipsInvalid(unittest.TestCase):
         self.assertIsNotNone(result, "Valid FV after corrupt FV header must be found")
         self.assertEqual(result.Size, 0x2000)
         self.assertEqual(result.Offset, 0x100)
+
+
+class TestCutShortFwVolume(unittest.TestCase):
+    """A volume whose free space is cut off at the end of the image is still parsed."""
+
+    STATED = 0x8000
+
+    def _body(self, count=2, free=b'\xff'):
+        body = b''
+        for i in range(count):
+            ffs = _make_ffs_file(UUID(int=i + 1), EFI_FV_FILETYPE_FREEFORM, bytes([i + 1]) * 0x100)
+            body += ffs + free * (-len(ffs) % 8)
+        return body
+
+    def test_free_space_cut_off(self):
+        fv = NextFwVolume(_make_fv(self.STATED, body=self._body())[:0x1000])
+        self.assertIsNotNone(fv)
+        self.assertEqual((fv.Size, fv.FvLength, len(fv.Image)), (0x1000, self.STATED, 0x1000))
+        self.assertTrue(fv.is_cut_short())
+        self.assertIn('cut short', str(fv))
+
+    def test_cut_right_after_the_last_file(self):
+        image = _make_fv(self.STATED, body=self._body())
+        end = 0x48 + len(self._body())
+        self.assertEqual(NextFwVolume(image[:end]).Size, end)
+
+    def test_complete_fv_is_not_cut_short(self):
+        fv = NextFwVolume(_make_fv(0x1000, body=self._body()))
+        self.assertFalse(fv.is_cut_short())
+        self.assertNotIn('cut short', str(fv))
+
+    def test_file_lost_in_the_cut_is_left_out(self):
+        first = 0x48 + len(self._body(1))
+        with patch('chipsec.library.uefi.fv.logger') as mock_logger:
+            fv = NextFwVolume(_make_fv(self.STATED, body=self._body())[:first + 0x40])
+        self.assertEqual(fv.Size, first)
+        mock_logger.return_value.log_warning.assert_called_once()
+        self.assertIn(str(UUID(int=2)), mock_logger.return_value.log_warning.call_args[0][0])
+
+    def test_padding_lost_in_the_cut_is_not_reported(self):
+        body = self._body(1)
+        pad = _make_ffs_file(UUID(int=0), EFI_FV_FILETYPE_FFS_PAD, b'\xff' * 0x400)
+        with patch('chipsec.library.uefi.fv.logger') as mock_logger:
+            fv = NextFwVolume(_make_fv(self.STATED, body=body + pad)[:0x48 + len(body) + 0x100])
+        self.assertEqual(fv.Size, 0x48 + len(body))
+        mock_logger.return_value.log_warning.assert_not_called()
+
+    def test_no_complete_file(self):
+        self.assertIsNone(NextFwVolume(_make_fv(self.STATED, body=self._body())[:0x100]))
+        self.assertIsNone(NextFwVolume(_make_fv(self.STATED)[:0x1000]))
+
+    def test_volume_after_the_cut_is_found(self):
+        cut = _make_fv(self.STATED, body=self._body())[:0x1000]
+        full = cut + _make_fv(0x2000, guid=EFI_FIRMWARE_FILE_SYSTEM3_GUID)
+        first = NextFwVolume(full)
+        self.assertEqual(first.Size, 0x1000)
+        second = NextFwVolume(full, first.Offset, first.Size)
+        self.assertEqual((second.Offset, second.Size), (0x1000, 0x2000))
+        self.assertFalse(second.is_cut_short())
+
+    def test_damaged_header_is_skipped(self):
+        image = _make_fv(self.STATED, body=self._body())[:0x1000]
+        for offset in (0x20, 0x32, 0x38):  # FvLength, Checksum, block map
+            with self.subTest(offset=offset):
+                damaged = bytearray(image)
+                damaged[offset] ^= 0x10
+                self.assertIsNone(NextFwVolume(bytes(damaged)))
+
+    def test_damaged_file_header_is_skipped(self):
+        image = bytearray(_make_fv(self.STATED, body=self._body())[:0x1000])
+        image[0x48] ^= 0xFF
+        self.assertIsNone(NextFwVolume(bytes(image)))
+
+    def test_image_ends_inside_the_block_map(self):
+        header = bytearray(_make_fv(self.STATED)[:0x3A])
+        struct.pack_into('<HH', header, 0x30, 0x38, 0)
+        struct.pack_into('<H', header, 0x32, FvChecksum16(bytes(header[:0x38])))
+        self.assertIsNone(NextFwVolume(b'\xff' * 0x100 + bytes(header)))
+
+    def test_length_disagrees_with_block_map(self):
+        image = bytearray(_make_fv(self.STATED, body=self._body())[:0x1000])
+        struct.pack_into('<Q', image, 0x20, self.STATED * 2)
+        struct.pack_into('<H', image, 0x32, 0)
+        struct.pack_into('<H', image, 0x32, FvChecksum16(bytes(image[:0x48])))
+        self.assertIsNone(NextFwVolume(bytes(image)))
+
+    def test_erase_polarity_zero(self):
+        header = _make_fv(self.STATED, attributes=0)[:0x48]
+        ffs = _make_ffs_file(UUID(int=1), EFI_FV_FILETYPE_FREEFORM, b'\x55' * 0x100, state=0x07)
+        fv = NextFwVolume((header + ffs).ljust(0x800, b'\x00'))
+        self.assertEqual((fv.Size, fv.FvLength), (0x800, self.STATED))
 
 
 # ===========================================================================
