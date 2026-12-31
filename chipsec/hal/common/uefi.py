@@ -22,6 +22,7 @@
 Main UEFI component using platform specific and common UEFI functionality
 """
 
+import os
 import struct
 from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
 if TYPE_CHECKING:
@@ -235,7 +236,11 @@ class UEFI(hal_base.HALBase):
     def set_EFI_variable_from_file(self, name: str, guid: str, filename: str, datasize: Optional[int] = None, attrs: Optional[int] = None) -> Optional[int]:
         if filename is None:
             logger().log_error('File with EFI variable is not specified')
-            return False
+            return None
+        # read_file() returns b'' on error, and writing an empty buffer deletes the variable
+        if not os.path.isfile(filename):
+            logger().log_error(f"File with EFI variable '{filename}' not found")
+            return None
         var = read_file(filename)
         return self.set_EFI_variable(name, guid, var, datasize, attrs)
 

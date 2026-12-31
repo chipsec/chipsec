@@ -80,6 +80,12 @@ from chipsec.library.uefi.variables import EFI_GLOBAL_VARIABLE_GUID
 from chipsec.library.uefi.variables import EFI_IMAGE_SECURITY_DATABASE_GUID
 
 
+def efi_status_str(status) -> str:
+    if status in EFI_STATUS_DICT:
+        return EFI_STATUS_DICT[status]
+    return f'UNKNOWN(0x{status:X})' if isinstance(status, int) else f'UNKNOWN({status})'
+
+
 # Unified Extensible Firmware Interface (UEFI)
 class UEFICommand(BaseCommand):
 
@@ -233,7 +239,10 @@ class UEFICommand(BaseCommand):
     def var_write(self):
         self.logger.log(f"[CHIPSEC] writing EFI variable Name='{self.name}' GUID={{{self.guid}}} from '{self.filename}' via Variable API..")
         status = self._uefi.set_EFI_variable_from_file(self.name, self.guid, self.filename)
-        self.logger.log(f"[CHIPSEC] status: {EFI_STATUS_DICT.get(status, f'UNKNOWN(0x{status:X})')}")
+        if status is None:
+            self.logger.log_error("writing EFI variable failed")
+            return
+        self.logger.log(f"[CHIPSEC] status: {efi_status_str(status)}")
         if status == 0:
             self.logger.log("[CHIPSEC] writing EFI variable was successful")
         else:
@@ -242,7 +251,7 @@ class UEFICommand(BaseCommand):
     def var_delete(self):
         self.logger.log(f"[CHIPSEC] Deleting EFI variable Name='{self.name}' GUID={{{self.guid}}} via Variable API..")
         status = self._uefi.delete_EFI_variable(self.name, self.guid)
-        self.logger.log(f"Returned {EFI_STATUS_DICT.get(status, f'UNKNOWN(0x{status:X})')}")
+        self.logger.log(f"Returned {efi_status_str(status)}")
 
         if status == 0:
             self.logger.log("[CHIPSEC] deleting EFI variable was successful")

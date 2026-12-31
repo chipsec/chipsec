@@ -277,5 +277,38 @@ class TestUEFIImageModification(_UefiCmdTestCase):
                 self.assertFalse(os.path.exists(os.path.join(self.tmp, 'out.efi')))
 
 
+# var-write / var-delete status reporting
+class TestUEFIVarWriteDelete(_UefiCmdTestCase):
+    def test_write_success(self) -> None:
+        cmd = self._cmd(f'var-write db {GUID} {self._file("db.bin")}')
+        cmd._uefi.set_EFI_variable_from_file.return_value = 0
+        cmd.func()
+        self.assertIn('EFI_SUCCESS', self._logged(cmd))
+        cmd.logger.log_error.assert_not_called()
+
+    def test_write_not_attempted_reports_failure(self) -> None:
+        cmd = self._cmd(f'var-write db {GUID} missing.bin')
+        cmd._uefi.set_EFI_variable_from_file.return_value = None
+        cmd.func()
+        cmd.logger.log_error.assert_called_once_with('writing EFI variable failed')
+        self.assertNotIn('successful', self._logged(cmd))
+
+    def test_write_error_status_reported(self) -> None:
+        cmd = self._cmd(f'var-write db {GUID} {self._file("db.bin")}')
+        cmd._uefi.set_EFI_variable_from_file.return_value = 8
+        cmd.func()
+        self.assertIn('EFI_WRITE_PROTECTED', self._logged(cmd))
+        cmd.logger.log_error.assert_called_once()
+
+    def test_delete_unknown_and_none_status(self) -> None:
+        for status, expected in ((0x1234, 'UNKNOWN(0x1234)'), (None, 'UNKNOWN(None)')):
+            with self.subTest(status=status):
+                cmd = self._cmd(f'var-delete db {GUID}')
+                cmd._uefi.delete_EFI_variable.return_value = status
+                cmd.func()
+                self.assertIn(expected, self._logged(cmd))
+                cmd.logger.log_error.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
