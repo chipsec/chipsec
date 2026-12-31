@@ -84,6 +84,8 @@ class Chipset:
         self.logger = logger()
         self.helper = None
         self.os_helper = os_helper()
+        # Set from the command line before init() runs, so init() must not reset it
+        self.using_return_codes = False
         self.init_hals_object()
 
     def init_hals_object(self):
@@ -136,7 +138,6 @@ class Chipset:
         Raises:
             UnknownChipsetError: If platform cannot be detected
         """
-        self.using_return_codes = False
         self.consistency_checking = False
 
         self.lock = Lock(self)
