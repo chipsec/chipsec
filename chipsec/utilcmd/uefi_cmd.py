@@ -24,7 +24,7 @@ The uefi command provides access to UEFI variables, both on the live system and 
 
 >>> chipsec_util uefi types
 >>> chipsec_util uefi var-list
->>> chipsec_util uefi var-list-spi [rom_file]
+>>> chipsec_util uefi var-list-spi [rom_file] [-c <spi_controller>]
 >>> chipsec_util uefi var-find <name>|<GUID>
 >>> chipsec_util uefi var-read|var-write|var-delete <name> <GUID> <efi_variable_file>
 >>> chipsec_util uefi dbx-check <architecture> <microsoft_dbx_json>
@@ -41,6 +41,7 @@ Examples:
 >>> chipsec_util uefi types
 >>> chipsec_util uefi var-list
 >>> chipsec_util uefi var-list-spi
+>>> chipsec_util uefi var-list-spi -c 0
 >>> chipsec_util uefi var-find PK
 >>> chipsec_util uefi var-read db D719B2CB-3D3A-4596-A3BC-DAD00E67656F db.bin
 >>> chipsec_util uefi var-write db D719B2CB-3D3A-4596-A3BC-DAD00E67656F db.bin
@@ -63,6 +64,7 @@ from argparse import ArgumentParser
 
 from chipsec.command import BaseCommand, toLoad
 from chipsec.testcase import ExitCode
+from chipsec.library.exceptions import HALInitializationError, HALNotFoundError
 from chipsec.library.uefi.common import EFI_STATUS_DICT
 from chipsec.library.file import write_file, read_file
 from chipsec.library.uefi.spi import decode_uefi_region, modify_uefi_region, compress_image, CMD_UEFI_FILE_REPLACE
@@ -126,6 +128,8 @@ class UEFICommand(BaseCommand):
         # var-list-spi command args
         parser_var_read = subparsers.add_parser('var-list-spi')
         parser_var_read.add_argument('filename', type=str, nargs='?', default=None, help='Binary file of dumped rom if you have it')
+        parser_var_read.add_argument('-c', '--controller', type=str, default=None,
+                                     help='SPI controller index or BDF, needed if there are several (see "spi list")')
         parser_var_read.set_defaults(func=self.var_list_spi)
 
         # var-find command args
@@ -267,7 +271,12 @@ class UEFICommand(BaseCommand):
 
     def var_list_spi(self):
         self.logger.log("[CHIPSEC] Enumerating all EFI variables via OS specific EFI Variable API..")
-        efi_vars = self._uefi.list_EFI_variables_spi(self.filename)
+        try:
+            efi_vars = self._uefi.list_EFI_variables_spi(self.filename, self.controller)
+        except (ValueError, HALNotFoundError, HALInitializationError) as err:
+            self.logger.log_error(f'{err} (use -c <controller>)')
+            self.ExitCode = ExitCode.ERROR
+            return
         if efi_vars is None:
             self.logger.log("[CHIPSEC] Could not enumerate EFI Variables (Legacy OS?). Exit..")
             return

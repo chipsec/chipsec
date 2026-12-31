@@ -60,7 +60,7 @@ Registers used: (n = 0,1,2,3,4)
 from chipsec.library.exceptions import CSReadError, HALInitializationError, HALNotFoundError
 from chipsec.module_common import BaseModule, BIOS
 from chipsec.library.returncode import ModuleResult
-from chipsec.library.intel.spi import BIOS
+from chipsec.library.intel.spi import BIOS as BIOS_REGION
 from typing import List
 
 TAGS = [BIOS]
@@ -74,32 +74,27 @@ class bios_wp(BaseModule):
 
     def is_supported(self) -> bool:
         try:
-            self.spi = self.cs.hals.spi
-            self.instance = self.spi.instance
-        except (HALNotFoundError, HALInitializationError) as err:
+            controllers = self.cs.hals.spi.get_controllers(regions=(BIOS_REGION,))
+        except (HALNotFoundError, HALInitializationError, CSReadError) as err:
             self.logger.log_important(f"SPI HAL is not initialized ({err}). Skipping module.")
             return False
-        if not self.spi:
-            self.logger.log_important('SPI HAL not initialized.')
-            return False
-        
-        ble_exists = self.cs.control.is_defined('BiosLockEnable')
-        bioswe_exists = self.cs.control.is_defined('BiosWriteEnable')
-        smmbwp_exists = self.cs.control.is_defined('SmmBiosWriteProtection')
 
-        if ble_exists and bioswe_exists and smmbwp_exists:
-            return True
-        self.logger.log_important('Required Controls are not defined for platform.  Skipping module.')
-        return False
+        self.controllers = []
+        for controller in controllers:
+            if None in (controller.ble, controller.bioswe, controller.smmbwp):
+                self.logger.log_important(f'Required Controls are not defined for {controller}.  Skipping controller.')
+            else:
+                self.controllers.append(controller)
+        return bool(self.controllers)
 
-    def check_BIOS_write_protection(self) -> int:
-        ble = self.cs.control.get_instance_by_name('BiosLockEnable', self.instance)
+    def check_BIOS_write_protection(self, controller) -> bool:
+        ble = controller.ble
         ble.read()
         self.logger.log(ble)
-        bioswe = self.cs.control.get_instance_by_name('BiosWriteEnable', self.instance)
+        bioswe = controller.bioswe
         bioswe.read()
         self.logger.log_verbose(bioswe)
-        smmbwp = self.cs.control.get_instance_by_name('SmmBiosWriteProtection', self.instance)
+        smmbwp = controller.smmbwp
         smmbwp.read()
         self.logger.log_verbose(smmbwp)
 
@@ -115,19 +110,16 @@ class bios_wp(BaseModule):
 
         return write_protected
 
-    def check_SPI_protected_ranges(self) -> bool:
-        (bios_base, bios_limit, _) = self.spi.get_SPI_region(BIOS)
+    def check_SPI_protected_ranges(self, controller) -> bool:
+        (bios_base, bios_limit, _) = controller.get_SPI_region(BIOS_REGION)
         self.logger.log(f'\n[*] BIOS Region: Base = 0x{bios_base:08X}, Limit = 0x{bios_limit:08X}')
-        self.spi.display_SPI_Protected_Ranges()
+        controller.display_SPI_Protected_Ranges()
 
         pr_cover_bios = False
         pr_partial_cover_bios = False
 
-        (bios_base, bios_limit, _) = self.spi.get_SPI_region(BIOS)
-        self.logger.log(f'[*] BIOS Region: Base = 0x{bios_base:08X}, Limit = 0x{bios_limit:08X}')
-
         areas_to_protect = [(bios_base, bios_limit)]
-        SPI_protected_ranges = self.spi.get_SPI_Protected_Ranges()
+        SPI_protected_ranges = controller.get_SPI_Protected_Ranges()
         for (base, limit, wpe, _, _, _) in SPI_protected_ranges:
             if base > limit:
                 continue
@@ -172,13 +164,20 @@ class bios_wp(BaseModule):
 
     def run(self, module_argv: List[str]) -> int:
         self.logger.start_test('BIOS Region Write Protection')
+        self.res = ModuleResult.PASSED
+        for controller in self.controllers:
+            self.logger.log(f'[*] Checking {controller}')
+            self.update_res(self.check_controller(controller))
+        return self.result.getReturnCode(self.res)
+
+    def check_controller(self, controller) -> ModuleResult:
         try:
-            wp = self.check_BIOS_write_protection()
-            spr = self.check_SPI_protected_ranges()
+            wp = self.check_BIOS_write_protection(controller)
+            spr = self.check_SPI_protected_ranges(controller)
         except CSReadError as err:
             self.logger.log_warning(f'Unable to read register: {err}')
             self.result.setStatusBit(self.result.status.VERIFY)
-            return self.result.getReturnCode(ModuleResult.WARNING)
+            return ModuleResult.WARNING
 
         self.logger.log('')
         if wp:
@@ -196,7 +195,7 @@ class bios_wp(BaseModule):
 
         if wp or spr:
             self.result.setStatusBit(self.result.status.SUCCESS)
-            return self.result.getReturnCode(ModuleResult.PASSED)
+            return ModuleResult.PASSED
         else:
             self.result.setStatusBit(self.result.status.POTENTIALLY_VULNERABLE)
-            return self.result.getReturnCode(ModuleResult.FAILED)
+            return ModuleResult.FAILED

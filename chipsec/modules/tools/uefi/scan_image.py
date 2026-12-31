@@ -22,6 +22,7 @@ file against this list of expected executables
 
 Usage:
   ``chipsec_main -m tools.uefi.scan_image [-a generate|check,<json>,<fw_image>[,norm]]``
+  ``chipsec_main -m tools.uefi.scan_image -a spi=<controller>``
     - ``generate``	Generates a list of EFI executable binaries from the UEFI
                         firmware image (default)
     - ``check``		Decodes UEFI firmware image and checks all EFI executable
@@ -30,6 +31,7 @@ Usage:
                         executables (default = ``efilist.json``)
     - ``fw_image``	Full file path to UEFI firmware image. If not specified,
                         the module will dump firmware image directly from ROM
+    - ``spi``           SPI controller index or BDF, only needed if there is more than one controller
     - ``norm``		Optional, ``generate`` with ``fw_image`` only. Adds
                         ``sha256_norm`` to each PE32 and TE entry: the SHA-256 of
                         the module with its placement undone (relocations reversed;
@@ -73,7 +75,8 @@ from chipsec.module_common import BaseModule, BIOS
 from chipsec.library.returncode import ModuleResult
 
 from chipsec.hal.common.uefi import UEFI
-from chipsec.hal.intel.spi import SPI
+from chipsec.hal.intel.spi import split_controller_arg
+from chipsec.library.exceptions import CSReadError, HALInitializationError, HALNotFoundError
 from chipsec.library.intel.spi import BIOS as BIOS_REGION
 from chipsec.library.uefi.fv import EFI_MODULE, EFI_SECTION, normalized_sha256
 from chipsec.library.uefi.spi import build_efi_model, search_efi_tree, EFIModuleType, UUIDEncoder
@@ -192,6 +195,12 @@ class scan_image(BaseModule):
 
         self.res = ModuleResult.NOTAPPLICABLE
 
+        try:
+            (selector, module_argv) = split_controller_arg(module_argv)
+        except ValueError as err:
+            self.logger.log_error(str(err))
+            return ModuleResult.ERROR
+
         op = module_argv[0] if len(module_argv) > 0 else 'generate'
         self.include_norm = self.parse_norm_arg(op, module_argv)
 
@@ -207,11 +216,16 @@ class scan_image(BaseModule):
             else:
                 image_file = DEF_FWIMAGE_FILE
                 json_file = DEF_EFILIST_FILE
-                self.spi = SPI(self.cs)
-                (base, limit, _) = self.spi.get_SPI_region(BIOS_REGION)
+                try:
+                    controller = self.cs.hals.spi.get_controller(selector, regions=(BIOS_REGION,))
+                except (ValueError, HALNotFoundError, HALInitializationError, CSReadError) as err:
+                    self.logger.log_error(f'{err} (use -a spi=<controller>)')
+                    self.res = ModuleResult.ERROR
+                    return self.res
+                (base, limit, _) = controller.get_SPI_region(BIOS_REGION)
                 image_size = limit + 1 - base
                 self.logger.log(f'[*] Dumping firmware image from ROM to \'{image_file}\': 0x{image_size:08X} bytes at [0x{base:08X}:0x{limit:08X}]')
-                self.spi.read_spi_to_file(base, image_size, image_file)
+                controller.read_spi_to_file(base, image_size, image_file)
 
             self.image_file = image_file
             self.image = read_file(image_file)

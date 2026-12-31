@@ -22,11 +22,14 @@
 Access to SPI Flash parts
 
 usage:
-    >>> read_spi( spi_fla, length )
-    >>> write_spi( spi_fla, buf )
-    >>> erase_spi_block( spi_fla )
-    >>> get_SPI_JEDEC_ID()
-    >>> get_SPI_JEDEC_ID_decoded()
+    >>> controller = cs.hals.spi.get_controller('00:1f.5')  # or an index, or a PCIObj
+    >>> controller.read_spi( spi_fla, length )
+    >>> controller.write_spi( spi_fla, buf )
+    >>> controller.erase_spi_block( spi_fla )
+    >>> controller.get_SPI_JEDEC_ID()
+    >>> controller.get_SPI_JEDEC_ID_decoded()
+    >>> for controller in cs.hals.spi.get_controllers():
+    >>>     controller.display_SPI_map()
 
 .. note::
     !! IMPORTANT:
@@ -44,14 +47,17 @@ usage:
 
 import struct
 import time
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, List, Tuple, Optional, Union
+from chipsec.cfg.parsers.ip.pci_device import PCIObj
 from chipsec.library.defines import BIT0, BIT1, BIT2, BIT5, is_all_ones
 from chipsec.library.register import NullRegister
 from chipsec.library.file import write_file, read_file
 from chipsec.library.logger import print_buffer_bytes
 from chipsec.hal import hal_base
 from chipsec.library.spi_jedec_ids import JEDEC_ID
-from chipsec.library.exceptions import CSReadError, SpiRuntimeError, HALInitializationError
+from chipsec.library.exceptions import BARNotFoundError, CSConfigError, CSReadError, HALInitializationError
+from chipsec.library.exceptions import OsHelperError, SpiRuntimeError
+from chipsec.library.pci_instances import PCIInstanceObject, PCIInstanceSelector
 from chipsec.library.intel.spi import SPI_REGION, SPI_FLA_SHIFT, SPI_FLA_PAGE_MASK, SPI_REGION_NAMES, SPI_REGION_tuple, print_SPI_Flash_Regions
 
 SPI_READ_WRITE_MAX_DBC = 64
@@ -105,39 +111,86 @@ SPI_HSFSTS_FDOPSS_MASK = (1 << 13)
 
 DEFAULT_PROGRESS_MAX = 50
 
+SPI_CONTROLLER_ARG = 'spi='
+
+
+def _region_names(region_ids: Tuple[int, ...]) -> str:
+    return '/'.join(SPI_REGION_NAMES[region_id] for region_id in region_ids)
+
+
+def split_controller_arg(argv: List[str]) -> Tuple[Optional[str], List[str]]:
+    """Separate a 'spi=<index|BDF>' module argument from the other arguments."""
+    selectors = [arg[len(SPI_CONTROLLER_ARG):] for arg in argv if arg.startswith(SPI_CONTROLLER_ARG)]
+    if len(selectors) > 1:
+        raise ValueError(f'Only one {SPI_CONTROLLER_ARG}<controller> argument is allowed')
+    remaining = [arg for arg in argv if not arg.startswith(SPI_CONTROLLER_ARG)]
+    return (selectors[0] if selectors else None, remaining)
+
 
 class SPI(hal_base.HALBase):
+    """Discovers the 8086.SPI controllers and hands out one SPIController for each.
+
+    There is deliberately no active or default controller.
+    """
 
     def __init__(self, cs):
         super(SPI, self).__init__(cs)
-        self.mmio = cs.hals.mmio
-        self.device_found = False
-        self.spi_base = 0
-        self.devices = cs.device.get_list_by_name('8086.SPI')
-        for device in reversed(self.devices):
-            for instance in device.instances.values():
-                try:
-                    self.set_instance(instance)
-                except (CSReadError, HALInitializationError):
-                    continue
-                self.device_found = True
-                break
-            else:
-                continue
-            break
-        if not self.device_found:
-            raise HALInitializationError("No SPI device found. Be sure to have it defined in the platform configuration XML file.")
-        # self.rcba_spi_base = self.get_SPI_MMIO_base()
-        # We try to map SPIBAR in the process memory, this will increase the
-        # speed of MMIO access later on.
-        # try:
-        #     self.cs.helper.map_io_space(self.rcba_spi_base, SPI_MMIO_BASE_LENGTH, 0)
-        # except UnimplementedAPIError:
-        #     pass
+        instances = [instance for device in cs.device.get_list_by_name('8086.SPI') for instance in device.instances.values()]
+        self._controllers = PCIInstanceSelector(
+            SPIController.kind, instances, lambda instance: SPIController(cs, instance),
+            (BARNotFoundError, CSConfigError, CSReadError, HALInitializationError, OsHelperError),
+            'No SPI device found. Be sure to have it defined in the platform configuration XML file.')
 
-        # Reading definitions of SPI flash controller registers
-        # which are required to send SPI cycles once for performance reasons
-    def get_registers(self) -> None:
+    def get_controllers(self, regions: Tuple[int, ...] = ()) -> List['SPIController']:
+        """Return every usable controller which has all of the given flash regions, reporting the others."""
+        controllers = []
+        for (index, controller) in self._controllers.usable():
+            if controller.has_regions(*regions):
+                controllers.append(controller)
+            else:
+                self.logger.log_hal(f'Skipping SPI controller {index} [{controller.bdf}]: no {_region_names(regions)} region')
+        return controllers
+
+    def get_controller_status(self) -> List[Tuple[int, str, Optional[Exception]]]:
+        """Return (index, BDF, initialization error) for every discovered controller."""
+        return self._controllers.status()
+
+    def describe_controllers(self) -> str:
+        return self._controllers.describe()
+
+    def get_controller(self, selector: Union[int, str, PCIObj, None], regions: Tuple[int, ...] = ()) -> 'SPIController':
+        """Return the controller selected by index, 'bus:dev.fun' string (hex) or PCIObj.
+
+        The selector may be None only if a single controller was discovered.
+
+        Raises:
+            ValueError: the selector is missing, unknown or ambiguous, or the flash lacks one of the regions
+            HALInitializationError: the selected controller could not be initialized
+        """
+        controller = self._controllers.select(selector)
+        if not controller.has_regions(*regions):
+            raise ValueError(f'{controller} has no {_region_names(regions)} region. {self._controllers.available()}')
+        return controller
+
+
+class SPIController(PCIInstanceObject, hal_base.HALBase):
+    """A single SPI flash controller, permanently bound to one 8086.SPI PCI instance."""
+
+    kind = 'SPI controller'
+
+    def __init__(self, cs, instance: PCIObj):
+        super(SPIController, self).__init__(cs)
+        self._instance = instance
+        self._region_bounds: Dict[int, Tuple[int, int]] = {}
+        self.mmio = cs.hals.mmio
+        self._get_registers()
+        self._spi_base = self._find_mmio_base()
+        if is_all_ones(self.hsfs.read(), self.hsfs.size):
+            raise CSReadError(f'SPI device [{self.instance}] does not appear to be flash backed.')
+
+    # Reading definitions of SPI flash controller registers
+    # which are required to send SPI cycles once for performance reasons
+    def _get_registers(self) -> None:
         self.hsfs = self.cs.register.get_instance_by_name('8086.SPI.SPIBAR.HSFS', self.instance)
         if type(self.hsfs) is NullRegister:
             raise HALInitializationError(f"Missing SPIBAR registers [{self.hsfs.name}]. Be sure to have them defined for the SPI HAL to work.")
@@ -168,30 +221,18 @@ class SPI(hal_base.HALBase):
         self.ble = self.cs.control.get_instance_by_name('BiosLockEnable', self.instance)
         self.bioswe = self.cs.control.get_instance_by_name('BiosWriteEnable', self.instance)
         self.smmbwp = self.cs.control.get_instance_by_name('SmmBiosWriteProtection', self.instance)
-        self.get_SPI_MMIO_base()
-        if is_all_ones(self.hsfs.read(), self.hsfs.size):
-            raise CSReadError(f"SPI device [{self.instance}] does not appear to be flash backed.")
 
-        # self.logger.log_hal("[spi] Reading SPI flash controller registers definitions:")
-        # self.logger.log_hal(f'      HSFS   offset = 0x{self.hsfs.offset:04X}')
-        # self.logger.log_hal(f'      HSFC   offset = 0x{self.hsfc.offset:04X}')
-        # self.logger.log_hal(f'      FADDR  offset = 0x{self.faddr.offset:04X}')
-        # self.logger.log_hal(f'      FDATA0 offset = 0x{self.fdata0.offset:04X}')
-
-    def set_instance(self, instance: 'PCIObj') -> None:
-        self.instance = instance
-        self.spi_base = 0
-        self.get_registers()
+    def _find_mmio_base(self) -> int:
+        spi_base = 0
+        if self.mmio.is_MMIO_BAR_defined('8086.SPI.SPIBAR'):
+            (spi_base, _) = self.mmio.get_MMIO_BAR_base_address('8086.SPI.SPIBAR', self.instance)
+        if not spi_base:
+            raise HALInitializationError(f'SPIBAR is not defined or not programmed for SPI controller {self.bdf}.')
+        self.logger.log_hal(f'[spi] SPI MMIO base: 0x{spi_base:016X} (assuming below 4GB)')
+        return spi_base
 
     def get_SPI_MMIO_base(self) -> int:
-        if self.spi_base != 0:
-            return self.spi_base
-        if self.mmio.is_MMIO_BAR_defined('8086.SPI.SPIBAR'):
-            (self.spi_base, _) = self.mmio.get_MMIO_BAR_base_address('8086.SPI.SPIBAR', self.instance)
-        else:
-            self.logger.log_hal('[spi] get_SPI_MMIO_base(): SPIBAR not defined. Returning spi_base = 0.')
-        self.logger.log_hal(f'[spi] SPI MMIO base: 0x{self.spi_base:016X} (assuming below 4GB)')
-        return self.spi_base
+        return self._spi_base
 
     def spi_reg_read(self, reg: int, size: int = 4) -> int:
         return self.mmio.read_MMIO_reg(self.get_SPI_MMIO_base(), reg, size)
@@ -211,7 +252,19 @@ class SPI(hal_base.HALBase):
         range_limit = freg.get_field('RL') << SPI_FLA_SHIFT
         # FLA bits 11:0 are assumed to be FFFh for the limit comparison
         range_limit |= SPI_FLA_PAGE_MASK
+        self._region_bounds[spi_region_id] = (range_base, range_limit)
         return (range_base, range_limit, freg_val)
+
+    def has_regions(self, *region_ids: int) -> bool:
+        """Return False only if a valid flash descriptor shows one of the regions as unused."""
+        for region_id in region_ids:
+            # FREG registers only change at reset, so bounds already read are reused
+            if region_id not in self._region_bounds:
+                self.get_SPI_region(region_id)
+            (base, limit) = self._region_bounds.get(region_id, (0, 0))
+            if base > limit:
+                return self.hsfs.get_field('FDV') == 0
+        return True
 
     # all_regions = True : return all SPI regions
     # all_regions = False: return only available SPI regions (limit >= base)
@@ -412,9 +465,12 @@ class SPI(hal_base.HALBase):
     def disable_BIOS_write_protection(self) -> bool:
         if self.logger.HAL:
             self.display_BIOS_write_protection()
-        ble = self.cs.control.get_instance_by_name('BiosLockEnable', self.instance).read()
-        bioswe = self.cs.control.get_instance_by_name('BiosWriteEnable', self.instance).read()
-        smmbwp = self.cs.control.get_instance_by_name('SmmBiosWriteProtection', self.instance).read()
+        if self.bioswe is None:
+            self.logger.log_error(f'BiosWriteEnable control is not defined for {self}')
+            return False
+        ble = None if self.ble is None else self.ble.read()
+        bioswe = self.bioswe.read()
+        smmbwp = None if self.smmbwp is None else self.smmbwp.read()
 
         if smmbwp == 1:
             self.logger.log_hal("[spi] SMM BIOS write protection (SmmBiosWriteProtection) is enabled")
@@ -428,10 +484,10 @@ class SPI(hal_base.HALBase):
             self.logger.log_hal("[spi] BIOS write protection is enabled. Attempting to disable..")
 
         # Set BiosWriteEnable control bit
-        self.cs.control.get_list_by_name('BiosWriteEnable').write(1)
+        self.bioswe.write(1)
 
         # read BiosWriteEnable back to check if BIOS writes are enabled
-        bioswe = self.cs.control.get_instance_by_name('BiosWriteEnable', self.instance).read()
+        bioswe = self.bioswe.read()
 
         if self.logger.HAL:
             self.display_BIOS_write_protection()
@@ -662,11 +718,14 @@ class SPI(hal_base.HALBase):
     # SPI SFDP operations
     #
     def ptmesg(self, offset: int) -> int:
-        self.spi_reg_write(self.bios_ptinx, offset)
-        self.spi_reg_read(self.bios_ptinx)
-        return self.spi_reg_read(self.bios_ptdata)
+        self.spi_reg_write(self.ptinx.offset, offset)
+        self.spi_reg_read(self.ptinx.offset)
+        return self.spi_reg_read(self.ptdata.offset)
 
     def get_SPI_SFDP(self) -> bool:
+        if type(self.ptinx) is NullRegister or type(self.ptdata) is NullRegister:
+            self.logger.log_error(f'BIOS_PTINX/BIOS_PTDATA registers are not defined for {self}')
+            return False
         ret = False
         for component in range(0, 2):
             self.logger.log(f'Scanning for Flash device {component + 1:d}')
