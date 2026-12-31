@@ -47,7 +47,7 @@ from chipsec.library.file import write_file, read_file
 from chipsec.library.uefi.compression import COMPRESSION_TYPE_LZMA, COMPRESSION_TYPE_EFI_STANDARD, COMPRESSION_TYPES_ALGORITHMS, COMPRESSION_TYPE_UNKNOWN, COMPRESSION_TYPE_LZMAF86
 from chipsec.library.uefi.compression import COMPRESSION_TYPE_BROTLI, COMPRESSION_TYPE_GZIP, COMPRESSION_TYPE_ZLIB_AMD
 from chipsec.library.uefi.compression import UefiCompression
-from chipsec.library.uefi.common import bit_set, EFI_GUID_SIZE, EFI_GUID_FMT
+from chipsec.library.uefi.common import align, bit_set, EFI_GUID_SIZE, EFI_GUID_FMT
 from chipsec.library.uefi.platform import FWType, fw_types, EFI_NVRAM_GUIDS, EFI_PLATFORM_FS_GUIDS, NVAR_NVRAM_FS_FILE
 from chipsec.library.uefi.varstore import identify_EFI_NVRAM, parse_EFI_variables
 from chipsec.library.uefi.fv import EFI_SECTION_PE32, EFI_SECTION_TE, EFI_SECTION_PIC, EFI_SECTION_COMPATIBILITY16, EFI_FIRMWARE_FILE_SYSTEM2_GUID
@@ -266,7 +266,8 @@ def modify_uefi_region(data: bytes, command: int, guid: UUID, uefi_file: bytes =
         if fv.Guid in (EFI_FIRMWARE_FILE_SYSTEM_GUID, EFI_FIRMWARE_FILE_SYSTEM2_GUID, EFI_FIRMWARE_FILE_SYSTEM3_GUID):
             fwbin = NextFwFile(fv.Image, fv.Size, fv.HeaderSize, polarity)
             while fwbin is not None:
-                next_offset = fwbin.Size + fwbin.Offset
+                # Files start on an 8-byte boundary, so the padding after a file moves with it
+                next_offset = min(align(fwbin.Offset + fwbin.Size, 8), fv.Size)
                 if (fwbin.Guid == guid):
                     uefi_file_size = (len(uefi_file) + 7) & 0xFFFFFFF8
                     CurFileOffset = fv.Offset + fwbin.Offset + FvLengthChange
