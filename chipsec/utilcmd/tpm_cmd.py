@@ -49,9 +49,9 @@ from argparse import ArgumentParser
 
 class TPMCommand(BaseCommand):
 
-    no_driver_cmd = ['parse_log']
-
     def requirements(self) -> toLoad:
+        if self.func == self.tpm_parse:
+            return toLoad.Nil
         return toLoad.All
 
     def parse_arguments(self) -> None:
