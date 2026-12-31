@@ -156,6 +156,10 @@ class scan_image(BaseModule):
         search_efi_tree(efi_tree, self.genlist_callback, EFIModuleType.SECTION_EXE, True)
         self.logger.log(f'[*] Found {len(self.efi_list):d} EFI executables in UEFI firmware image \'{self.image_file}\'')
 
+        if len(self.efi_list) == 0:
+            self.logger.log_error(f"No EFI executables found in firmware image '{self.image_file}'")
+            return ModuleResult.ERROR
+
         for m in self.efi_list:
             if not (m in self.efilist):
                 self.suspect_modules[m] = self.efi_list[m]
@@ -203,6 +207,10 @@ class scan_image(BaseModule):
             elif len(module_argv) > 2:
                 json_file = module_argv[1]
                 image_file = module_argv[2]
+                if not os.path.exists(image_file):
+                    self.logger.log_error(f"Firmware image '{image_file}' not found. Exiting...")
+                    self.res = ModuleResult.ERROR
+                    return self.res
                 self.logger.log(f'[*] Reading firmware from \'{image_file}\'...')
             else:
                 image_file = DEF_FWIMAGE_FILE
@@ -215,6 +223,10 @@ class scan_image(BaseModule):
 
             self.image_file = image_file
             self.image = read_file(image_file)
+            if not self.image:
+                self.logger.log_error(f"Firmware image '{image_file}' is empty or unreadable.")
+                self.res = ModuleResult.ERROR
+                return self.res
             json_pth = os.path.abspath(json_file)
 
             if op == 'generate':
